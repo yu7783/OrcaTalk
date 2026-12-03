@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FB8FA4" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>OrcaTalk</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icons/favicon.ico" sizes="any" />
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Character Sidebar (Desktop fixed / Mobile drawer) -->
+    <aside id="char-sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="brand-title">OrcaTalk</span>
+        </div>
+        <div class="sidebar-header-actions">
+          <button id="btn-world-store-open" class="icon-btn" title="ワールド・キャラ追加 (Store)" aria-label="ワールド・キャラ追加">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </button>
+          <button id="btn-new-char-quick" class="icon-btn" title="新規キャラ追加" aria-label="新規キャラ追加">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button id="btn-sidebar-close" class="icon-btn mobile-only" title="閉じる" aria-label="閉じる">✕</button>
+        </div>
+      </div>
+
+      <div class="sidebar-controls">
+        <div class="search-box">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+          <input id="char-search" type="search" placeholder="キャラ・メッセージを検索" autocomplete="off" />
+        </div>
+        <div id="char-filter-bar" class="filter-bar">
+          <button class="filter-pill active" data-filter="all" type="button">すべて</button>
+          <button class="filter-pill" data-filter="solo" type="button">個人</button>
+          <button class="filter-pill" data-filter="group" type="button">グループ</button>
+        </div>
+      </div>
+
+      <div id="character-list" class="character-list"></div>
+      <div class="sidebar-footer">
+        <button id="btn-clear-history" class="btn-danger-outline">現在のトーク履歴をリセット</button>
+      </div>
+    </aside>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Main Chat Area -->
+    <main class="chat-main">
+      <header class="chat-header">
+        <div class="header-left">
+          <button id="btn-sidebar-toggle" class="icon-btn mobile-only" title="メンバー" aria-label="メンバー一覧">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+          </button>
+          <div id="header-avatar" class="avatar-circle">ミ</div>
+          <div class="header-char-info">
+            <div class="header-name-row">
+              <span id="header-char-name" class="header-char-name">OrcaTalk</span>
+              <span id="ws-status-dot" class="ws-dot offline" title="WebSocket接続状態"></span>
+            </div>
+            <div id="header-char-subtitle" class="header-char-subtitle">読み込み中...</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span id="level-badge" class="level-badge level-medium" title="現在の活動レベル">Medium</span>
+          <button id="btn-debug-toggle" class="header-pill-btn" title="デバッグ高速化モード切替">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>デバッグ</span>
+          </button>
+          <button id="btn-sound-toggle" class="icon-btn" title="着信音 ON/OFF" aria-label="着信音切替"></button>
+          <button id="btn-settings-open" class="icon-btn" title="設定・RAG・デバッグ" aria-label="設定を開く">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Collapsible Quick Debug Bar (visible when Debug Fast Mode is ON) -->
+      <div id="quick-debug-bar" class="quick-debug-bar hidden">
+        <div id="debug-bar-status" class="debug-bar-status">デバッグ高速化モードON（既読待ち最大3秒）</div>
+        <div class="debug-bar-actions">
+          <button id="btn-quick-proactive" class="debug-action-btn primary">自発発火</button>
+          <button id="btn-quick-followup" class="debug-action-btn">追撃テスト</button>
+          <button id="btn-open-debug-tab" class="debug-action-btn">ログ</button>
+        </div>
+      </div>
+
+      <!-- Chat Message Timeline -->
+      <section id="chat-scroll" class="chat-scroll">
+        <div id="chat-messages" class="chat-messages"></div>
+        <div id="typing-row" class="typing-row hidden">
+          <div id="typing-avatar" class="avatar-circle small">ミ</div>
+          <div class="typing-bubble">
+            <span class="typing-label">入力中</span>
+            <span class="typing-dots"><i></i><i></i><i></i></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Composer -->
+      <footer class="chat-composer">
+        <textarea
+          id="message-input"
+          class="message-input"
+          rows="1"
+          placeholder="メッセージを入力... (Enterで送信 / Shift+Enterで改行)"
+        ></textarea>
+        <button id="btn-send" class="send-btn" title="送信" aria-label="送信">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L14.5 21 11 13 3 9.5 21 3z"/></svg>
+          <span>送信</span>
+        </button>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Settings & Debug Modal -->
+  <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>OrcaTalk 設定・コントロールパネル</h2>
+        <button id="btn-settings-close" class="icon-btn dark" aria-label="閉じる">✕</button>
+      </div>
+      <nav class="settings-tabs" id="settings-tabs">
+        <button class="tab-btn active" data-tab="schedule">スケジュール</button>
+        <button class="tab-btn" data-tab="character">キャラ・RP</button>
+        <button class="tab-btn" data-tab="rag">背景知識RAG</button>
+        <button class="tab-btn" data-tab="llm">LLM設定</button>
+        <button class="tab-btn" data-tab="debug">デバッグ</button>
+      </nav>
+      <div class="modal-body">
+        <section id="tab-schedule" class="tab-panel active"></section>
+        <section id="tab-character" class="tab-panel"></section>
+        <section id="tab-rag" class="tab-panel"></section>
+        <section id="tab-llm" class="tab-panel"></section>
+        <section id="tab-debug" class="tab-panel"></section>
+      </div>
+    </div>
+  </div>
+
+  <!-- World Pack Store Modal -->
+  <div id="world-store-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card world-store-card">
+      <div class="modal-header">
+        <h2>🌐 ワールド＆キャラクター追加 (World Store)</h2>
+        <button id="btn-world-store-close" class="icon-btn dark" aria-label="閉じる">✕</button>
+      </div>
+      <div class="world-store-toolbar">
+        <div class="world-store-row">
+          <input id="ws-repo-url" type="text" class="ws-input" placeholder="manifest.json URL" />
+          <button id="ws-btn-refresh" class="att-btn primary" type="button">再読込</button>
+        </div>
+        <div class="world-store-row">
+          <input id="ws-search-input" type="search" class="ws-input" placeholder="作品名・キャラ名・タグで検索..." />
+          <select id="ws-lang-select" class="ws-select">
+            <option value="all">全言語</option>
+            <option value="JA">JA</option>
+            <option value="EN">EN</option>
+          </select>
+        </div>
+      </div>
+      <div id="world-store-body" class="modal-body world-store-body">
+        <div class="ws-empty">カタログを読み込んでいます...</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/js/sound.js"></script>
+  <script src="/js/settings.js"></script>
+  <script src="/js/world_store.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

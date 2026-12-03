@@ -1,0 +1,50 @@
+{
+  "name": "Starlight Café",
+  "description": "A cozy late-night rooftop café atop an old brick building, filled with roasted coffee aroma, vinyl jazz, and stargazing telescopes.",
+  "language": "EN",
+  "default_user_name": "Guest",
+  "tags": [
+    "Original",
+    "Cafe",
+    "Slice of Life",
+    "Sample"
+  ],
+  "social": {
+    "close_relations": {
+      "Minato": [
+        "Sora",
+        "Ren",
+        "Haru"
+      ],
+      "Sora": [
+        "Minato",
+        "Ren",
+        "Haru"
+      ],
+      "Ren": [
+        "Minato",
+        "Sora",
+        "Haru"
+      ],
+      "Haru": [
+        "Minato",
+        "Sora",
+        "Ren"
+      ]
+    },
+    "speaker_aliases": {
+      "Haru": {
+        "Boss": "Minato",
+        "Chef": "Ren"
+      }
+    },
+    "consult_seeds": {
+      "Minato": [
+        {
+          "target_name": "Ren",
+          "topic": "Ren has been testing pastry recipes past midnight without taking a break; ask Guest to remind him to rest."
+        }
+      ]
+    }
+  }
+}

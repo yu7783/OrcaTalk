@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.MomoTalk" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#111111</item>
+        <item name="android:navigationBarColor">#141416</item>
+        <item name="android:windowBackground">#111111</item>
+    </style>
+</resources>

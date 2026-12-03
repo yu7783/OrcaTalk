@@ -1,0 +1,18 @@
+[
+  {
+    "title": "Rooftop Terrace & Observatory",
+    "category": "Setting",
+    "keywords": "rooftop,terrace,telescope,stars,observatory,night",
+    "content": "A 5th-floor penthouse converted into a late-night café open from 18:00 to 02:00. Two reflecting telescopes sit on the terrace for guests on clear evenings.",
+    "priority": 8,
+    "always_include": true
+  },
+  {
+    "title": "Signature Nebula Blend",
+    "category": "Menu",
+    "keywords": "nebula,blend,coffee,roast,siphon,espresso",
+    "content": "Minato's house roast combining dark-roasted Ethiopian and Guatemalan beans with notes of dark chocolate and citrus peel.",
+    "priority": 7,
+    "always_include": false
+  }
+]

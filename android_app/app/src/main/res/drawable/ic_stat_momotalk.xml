@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Pure white transparent-background notification silhouette (Android status bar standard) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="
+            M5.2,4.5
+            H18.8
+            C20.3,4.5 21.5,5.7 21.5,7.2
+            V15.3
+            C21.5,16.8 20.3,18 18.8,18
+            H9.6
+            L5.3,21.2
+            C4.7,21.6 4,21.2 4,20.5
+            V17.8
+            C3.1,17.4 2.5,16.4 2.5,15.3
+            V7.2
+            C2.5,5.7 3.7,4.5 5.2,4.5
+            Z
+            M12,9.2
+            C10.9,7.9 8.7,8.2 8.1,9.9
+            C7.5,11.5 8.8,13.6 12,15.5
+            C15.2,13.6 16.5,11.5 15.9,9.9
+            C15.3,8.2 13.1,7.9 12,9.2
+            Z" />
+</vector>

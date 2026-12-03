@@ -1,0 +1,39 @@
+# Environment & secrets
+.env
+.env.*
+
+# Local runtime databases, logs, and user worlds
+data/
+worlds/
+user_data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.lnk
+
+# Models & external binaries
+models/*.gguf
+*.gguf
+tools/
+
+# Local custom avatars (user-supplied or world packs)
+assets/avatars/
+
+# Android signing & build artifacts
+android_app/release-keystore.jks
+android_app/keystore.properties
+android_app/local.properties
+android_app/.gradle/
+android_app/**/build/
+
+# Python caches & virtual environments
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
