@@ -38,6 +38,7 @@ data class OrcaUiState(
     val openChatCharacterId: Int? = null,
     val chatLoading: Boolean = false,
     val chatError: String? = null,
+    val failedDraft: String? = null,
     val activeCharacter: CharacterProfile? = null,
     val characters: List<CharacterProfile> = emptyList(),
     val presets: List<PresetInfo> = emptyList(),
@@ -135,12 +136,11 @@ class OrcaViewModel(app: Application) : AndroidViewModel(app) {
     private fun observeWsConnection() {
         viewModelScope.launch {
             api.wsConnected.collect { connected ->
-                if (
-                    connected &&
-                    bootstrapJob?.isActive != true &&
-                    (_uiState.value.characters.isEmpty() || _uiState.value.connectionError != null)
-                ) {
+                if (!connected || bootstrapJob?.isActive == true) return@collect
+                if (_uiState.value.characters.isEmpty() || _uiState.value.connectionError != null) {
                     bootstrap()
+                } else {
+                    reloadOpenChat()
                 }
             }
         }
@@ -155,7 +155,15 @@ class OrcaViewModel(app: Application) : AndroidViewModel(app) {
             (_uiState.value.characters.isEmpty() || _uiState.value.connectionError != null)
         ) {
             bootstrap()
+        } else {
+            reloadOpenChat()
         }
+    }
+
+    /** Catch up on messages missed while disconnected or in the background. */
+    private fun reloadOpenChat() {
+        val openId = _uiState.value.openChatCharacterId ?: return
+        if (isAppInForeground) openCharacterChat(openId)
     }
 
     private fun startStatusPolling() {
@@ -190,7 +198,12 @@ class OrcaViewModel(app: Application) : AndroidViewModel(app) {
                                 isTyping = if (it.openChatCharacterId == ev.status.characterId) ev.status.typing else it.isTyping,
                                 debugLogs = ev.logs,
                                 characters = if (ev.characters.isNotEmpty()) ev.characters else it.characters,
-                                activeCharacter = ev.activeCharacter ?: it.activeCharacter,
+                                // Another device may have switched the hub's active character.
+                                activeCharacter = if (it.openChatCharacterId != null) {
+                                    it.activeCharacter
+                                } else {
+                                    ev.activeCharacter ?: it.activeCharacter
+                                },
                                 loading = if (ev.characters.isNotEmpty()) false else it.loading,
                                 connectionError = if (ev.characters.isNotEmpty()) null else it.connectionError,
                             )
@@ -212,7 +225,9 @@ class OrcaViewModel(app: Application) : AndroidViewModel(app) {
                         val msg = ev.message
                         val openId = _uiState.value.openChatCharacterId
                         val currentRoomId = openId ?: _uiState.value.activeCharacter?.id
-                        val isOpen = msg.characterId == openId
+                        // While backgrounded the chat is not visible: keep it unread, otherwise the hub
+                        // echoes "seen" and the notification is dismissed as soon as it is posted.
+                        val isOpen = msg.characterId == openId && isAppInForeground
 
                         val targetChar = _uiState.value.characters.find { it.id == msg.characterId }
                         _uiState.update { st ->
@@ -323,7 +338,13 @@ class OrcaViewModel(app: Application) : AndroidViewModel(app) {
                     is WsEvent.CharactersUpdated -> {
                         viewModelScope.launch {
                             runCatching { api.listCharacters() }.onSuccess { list ->
-                                _uiState.update { it.copy(characters = list) }
+                                _uiState.update { st ->
+                                    st.copy(
+                                        characters = sortTalkList(list),
+                                        activeCharacter = list.find { it.id == st.activeCharacter?.id }
+                                            ?: st.activeCharacter,
+                                    )
+                                }
                             }
                         }
                     }
@@ -375,21 +396,25 @@ class OrcaViewModel(app: Application) : AndroidViewModel(app) {
                 val data = api.bootstrap()
                 val presets = runCatching { api.listPresets() }.getOrDefault(emptyList())
                 _uiState.update {
+                    // Never swap the contents of an open chat for the hub's active character.
+                    val keepOpenChat = it.openChatCharacterId != null &&
+                        it.openChatCharacterId != data.activeCharacter?.id
                     it.copy(
                         loading = false,
                         connectionError = null,
-                        activeCharacter = data.activeCharacter,
+                        activeCharacter = if (keepOpenChat) it.activeCharacter else data.activeCharacter,
                         characters = data.characters,
                         presets = presets,
-                        messages = data.messages,
+                        messages = if (keepOpenChat) it.messages else data.messages,
                         settings = data.settings,
                         schedules = data.schedules,
-                        lore = data.lore,
-                        status = data.status,
+                        lore = if (keepOpenChat) it.lore else data.lore,
+                        status = if (keepOpenChat) it.status else data.status,
                         debugLogs = data.debugLogs,
-                        isTyping = data.status.typing,
+                        isTyping = if (keepOpenChat) it.isTyping else data.status.typing,
                     )
                 }
+                reloadOpenChat()
                 val oldRemote = _uiState.value.remoteUrl
                 syncEndpointState()
                 if (data.remoteUrl.isNotBlank() && data.remoteUrl != oldRemote) {
@@ -659,10 +684,14 @@ class OrcaViewModel(app: Application) : AndroidViewModel(app) {
         val cid = _uiState.value.openChatCharacterId ?: _uiState.value.activeCharacter?.id ?: return
         if (clean.isEmpty()) return
 
+        _uiState.update { it.copy(failedDraft = null) }
         if (api.sendChatOverWs(cid, clean)) return
         viewModelScope.launch {
             runCatching { api.sendMessageHttp(cid, clean) }
-                .onFailure { showToast("送信失敗: ${it.message}") }
+                .onFailure { err ->
+                    _uiState.update { it.copy(failedDraft = clean) }
+                    showToast("送信失敗: ${err.message}")
+                }
         }
     }
 

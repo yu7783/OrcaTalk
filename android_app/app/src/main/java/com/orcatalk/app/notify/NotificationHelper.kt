@@ -290,6 +290,7 @@ class NotificationHelper(private val context: Context) {
         }
 
         val personCache = HashMap<String, Person>()
+        val avatarCache = HashMap<String, Bitmap>()
         var latestAvatar: Bitmap? = null
         for (it in items) {
             if (it.isSelf) {
@@ -297,13 +298,14 @@ class NotificationHelper(private val context: Context) {
             } else {
                 val p = personCache.getOrPut(it.senderName) {
                     val bmp = _buildCircularAvatarBitmap(it.avatarImage, it.avatarText, it.avatarColor)
-                    if (latestAvatar == null) latestAvatar = bmp
+                    avatarCache[it.senderName] = bmp
                     Person.Builder()
                         .setName(it.senderName)
                         .setKey("char_${characterId}_${it.senderName}")
                         .setIcon(IconCompat.createWithBitmap(bmp))
                         .build()
                 }
+                latestAvatar = avatarCache[it.senderName]
                 style.addMessage(it.body, it.timestamp, p)
             }
         }

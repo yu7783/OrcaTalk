@@ -159,6 +159,10 @@ fun ChatScreen(
 ) {
     val listState = rememberLazyListState()
     var inputText by remember { mutableStateOf("") }
+    LaunchedEffect(state.failedDraft) {
+        // Give unsent text back instead of losing it.
+        state.failedDraft?.let { if (inputText.isBlank()) inputText = it }
+    }
     var ragTargetMsg by remember { mutableStateOf<ChatMessage?>(null) }
     var showBoostDialog by remember { mutableStateOf(false) }
 

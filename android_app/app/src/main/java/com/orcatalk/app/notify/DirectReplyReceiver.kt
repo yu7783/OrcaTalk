@@ -44,9 +44,11 @@ class DirectReplyReceiver : BroadcastReceiver() {
                         if (replyText.isNotEmpty()) {
                             runCatching { api.markCharacterSeen(characterId) }
                             val sent = runCatching { api.sendMessageHttp(characterId, replyText) }.isSuccess
-                            if (sent) {
-                                notifier.appendUserReplyAndRefresh(characterId, replyText)
-                            }
+                            // Re-post in both cases: Android shows a spinner until the notification updates.
+                            notifier.appendUserReplyAndRefresh(
+                                characterId,
+                                if (sent) replyText else "⚠ 送信できませんでした: $replyText",
+                            )
                         }
                     }
                     ACTION_MARK_READ -> {
