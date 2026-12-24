@@ -141,9 +141,15 @@ _NARRATION_ASTERISK_RE = re.compile(r"(?:\*[^*\n]{1,60}\*|＊[^＊\n]{1,60}＊)"
 _PURE_PAREN_LINE_RE = re.compile(r"^(?:（[^（）]{1,60}）|\([^()]{1,60}\))$")
 _LEADING_PAREN_STAGE_RE = re.compile(r"^(?:（[^（）\n、。！？]{1,16}）|\([^()\n,.!?]{1,16}\))\s*")
 _STRAY_TAG_RE = re.compile(r"</?(?:context|reminder|think|thought)>")
-# Headings of the model's own planning notes, e.g. "*   *Draft 2 (Dessert):*". They can spill
-# into the reply when the thinking budget runs out in the middle of a draft.
-_PLANNING_LABEL_RE = re.compile(r"^\s*(?:\*\s+)?\*[A-Za-z][^*\n]{1,100}:\*(?!\*)")
+# The model's own planning notes, e.g. "*   Tone: polite" or "*   *Draft 2 (Dessert):*". They can
+# spill into the reply when the thinking budget runs out before the notes are finished.
+_PLANNING_NOTE_RE = re.compile(
+    r"^\s*(?:\*\s{2,}[\"'(]?[A-Za-z]|(?:\*\s+)?\*[A-Za-z][^*\n]{1,100}:\*(?!\*))"
+)
+
+
+class _PlanningNotesSpilled(Exception):
+    """The reply opened with planning notes, so nothing in it was meant for the user."""
 
 
 def _sanitize_bubble(line: str, *, keep_file_directive: bool = False) -> str:
@@ -1020,12 +1026,14 @@ class ChatEngine:
         async def queue_line(raw_line: str) -> bool:
             """Queue one finished line for delivery. Returns False once the reply must end."""
             nonlocal first_bubble_ms, lines_queued
-            if _PLANNING_LABEL_RE.match(raw_line):
+            if _PLANNING_NOTE_RE.match(raw_line):
                 await self._log_debug(
-                    "思考メモの混入を除去",
+                    "思考メモの混入を検出",
                     {"character_id": character_id, "line": raw_line.strip()[:80]},
                 )
-                return lines_queued == 0
+                if lines_queued == 0:
+                    raise _PlanningNotesSpilled()
+                return False
             cleaned = _sanitize_bubble(raw_line, keep_file_directive=True)
             if cleaned:
                 if first_bubble_ms is None:
@@ -1081,6 +1089,7 @@ class ChatEngine:
 
                     ctx_attempt = 0
                     transient_retries = 0
+                    stream_settings = settings
                     while True:
                         buffer = ""
                         thought_filter = _ThoughtFilter()
@@ -1088,7 +1097,7 @@ class ChatEngine:
                         reply_open = True
                         try:
                             async for chunk in self.llm_client.stream_chat_completions(
-                                current_messages, settings
+                                current_messages, stream_settings
                             ):
                                 if chunk:
                                     emitted_any = True
@@ -1109,6 +1118,12 @@ class ChatEngine:
                             for line in buffer.split("\n"):
                                 reply_open = reply_open and await queue_line(line)
                             break
+                        except _PlanningNotesSpilled:
+                            if stream_settings.get("llm_disable_thinking"):
+                                break
+                            # Ask once more without thinking: no notes, so none can spill
+                            stream_settings = {**settings, "llm_disable_thinking": True}
+                            continue
                         except ContextSizeExceededError as ctx_exc:
                             if emitted_any or ctx_attempt >= 2:
                                 raise

@@ -2781,37 +2781,54 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(h["title"] == "金曜夜のレコード＆観望会" for h in data_only))
 
     async def test_planning_notes_spilling_into_reply_are_not_delivered(self) -> None:
-        ren = next(c for c in self.db.list_characters() if c["name"] == "レン")
+        sora = next(c for c in self.db.list_characters() if c["name"] == "ソラ")
 
-        async def deliver(reply: str) -> list[str]:
+        class ScriptedLLM(FakeLLMClient):
+            def __init__(self, replies: list[str]) -> None:
+                super().__init__(chunks=[])
+                self.replies = list(replies)
+                self.disabled_flags: list[bool] = []
+
+            async def stream_chat_completions(self, messages, settings):
+                self.disabled_flags.append(bool(settings.get("llm_disable_thinking")))
+                reply = self.replies.pop(0)
+                for i in range(0, len(reply), 7):
+                    yield reply[i : i + 7]
+
+        async def deliver(*replies: str) -> tuple[list[str], list[bool]]:
+            llm = ScriptedLLM(list(replies))
             engine = ChatEngine(
                 db=self.db,
-                llm_client=FakeLLMClient(chunks=[reply[i : i + 7] for i in range(0, len(reply), 7)]),
+                llm_client=llm,
                 ws_manager=DummyWSManager(),
                 typing_delay_fn=lambda _: 0.0,
                 inter_bubble_gap_fn=lambda: 0.0,
             )
             saved = await engine._stream_and_deliver(
-                character_id=ren["id"],
+                character_id=sora["id"],
                 openai_messages=[{"role": "user", "content": "x"}],
                 settings=self.db.get_settings(),
-                is_proactive=False,
             )
-            return [m["content"] for m in saved]
+            return [m["content"] for m in saved], llm.disabled_flags
 
-        # Observed with Gemma 4 26B when the budget ended right after "Draft 1"
-        spilled = (
-            "\n    *   *Draft 2 (Dessert/Consultation):*\n        マスター、お疲れ様。\n"
-            "        銀色のパウダーを使うのは派手すぎるかな？\n\n"
-            '    *   *Refining Draft 2 to fit "Casual whim":*\n        The prompt asks to use the hint.\n'
-        )
+        # Both observed with Gemma 4 26B when the thinking budget ran out mid-notes
+        notes = "    *   Activity level: High (evening/night).\n    *   Tone: Polite (keigo).\n"
+        draft = "\n    *   *Draft 2 (Dessert/Consultation):*\n        マスター、お疲れ様。\n"
+
+        # Nothing delivered yet: the reply is written again without thinking
+        for spilled in (notes, draft):
+            self.assertEqual(
+                await deliver(spilled, "元気ですよ！\nマスターは？"),
+                (["元気ですよ！", "マスターは？"], [False, True]),
+            )
+        # Retried only once, and notes never reach the user
+        self.assertEqual(await deliver(notes, notes), ([], [False, True]))
+        # Notes after a real line just end the reply
+        self.assertEqual(await deliver("元気ですよ！\n" + notes), (["元気ですよ！"], [False]))
+        # Ordinary lists, English lines and colons are untouched
         self.assertEqual(
-            await deliver(spilled), ["マスター、お疲れ様。", "銀色のパウダーを使うのは派手すぎるかな？"]
-        )
-        # Ordinary replies with a list or a colon are untouched
-        self.assertEqual(
-            await deliver("材料: 卵と砂糖だ。\n* Point: 混ぜすぎないこと。"),
-            ["材料: 卵と砂糖だ。", "* Point: 混ぜすぎないこと。"],
+            await deliver("材料: 卵だ。\n* Point: 混ぜすぎない。\nGood night!"),
+            (["材料: 卵だ。", "* Point: 混ぜすぎない。", "Good night!"], [False]),
         )
 
     async def test_prompts_and_groups_are_setting_neutral(self) -> None:
