@@ -1,7 +1,7 @@
 /**
  * Settings, Schedule Editor, Character & Roleplay, Hybrid RAG, and Debug Panel UI.
  */
-window.MomoSettings = (() => {
+window.OrcaSettings = (() => {
   let stateRef = null;
   let callbacks = {};
   let editingLoreId = null;
@@ -273,7 +273,7 @@ window.MomoSettings = (() => {
           <label>アイコン文字・背景色</label>
           <div style="display:flex;gap:6px;">
             <input id="char-avatar-text" type="text" maxlength="2" style="width:64px;" value="${esc(c.avatar_text)}" />
-            <input id="char-avatar-color" type="color" style="width:56px;padding:2px;" value="${esc(c.avatar_color || "#FB90A5")}" />
+            <input id="char-avatar-color" type="color" style="width:56px;padding:2px;" value="${esc(c.avatar_color || "#2391a6")}" />
           </div>
         </div>
         <div class="form-field">

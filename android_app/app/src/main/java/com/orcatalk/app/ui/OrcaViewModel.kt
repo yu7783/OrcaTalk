@@ -1,27 +1,27 @@
-package com.momotalk.app.ui
+package com.orcatalk.app.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.momotalk.app.data.AppSettings
-import com.momotalk.app.data.AttachmentInfo
-import com.momotalk.app.data.CharacterProfile
-import com.momotalk.app.data.ChatMessage
-import com.momotalk.app.data.DebugLogEntry
-import com.momotalk.app.data.DiscoveredPc
-import com.momotalk.app.data.LiveStatus
-import com.momotalk.app.data.LoreEntry
-import com.momotalk.app.data.MomoApiClient
-import com.momotalk.app.data.PairingPayload
-import com.momotalk.app.data.PresetInfo
-import com.momotalk.app.data.RagHit
-import com.momotalk.app.data.ScheduleSlot
-import com.momotalk.app.data.ServerPrefs
-import com.momotalk.app.data.WsEvent
-import com.momotalk.app.data.discoverPcOnLan
-import com.momotalk.app.notify.MomoSyncService
-import com.momotalk.app.notify.NotificationHelper
-import com.momotalk.app.notify.NotificationState
+import com.orcatalk.app.data.AppSettings
+import com.orcatalk.app.data.AttachmentInfo
+import com.orcatalk.app.data.CharacterProfile
+import com.orcatalk.app.data.ChatMessage
+import com.orcatalk.app.data.DebugLogEntry
+import com.orcatalk.app.data.DiscoveredPc
+import com.orcatalk.app.data.LiveStatus
+import com.orcatalk.app.data.LoreEntry
+import com.orcatalk.app.data.OrcaApiClient
+import com.orcatalk.app.data.PairingPayload
+import com.orcatalk.app.data.PresetInfo
+import com.orcatalk.app.data.RagHit
+import com.orcatalk.app.data.ScheduleSlot
+import com.orcatalk.app.data.ServerPrefs
+import com.orcatalk.app.data.WsEvent
+import com.orcatalk.app.data.discoverPcOnLan
+import com.orcatalk.app.notify.OrcaSyncService
+import com.orcatalk.app.notify.NotificationHelper
+import com.orcatalk.app.notify.NotificationState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-data class MomoUiState(
+data class OrcaUiState(
     val loading: Boolean = true,
     val connectionError: String? = null,
     val openChatCharacterId: Int? = null,
@@ -73,13 +73,13 @@ data class MomoUiState(
         get() = characters.sumOf { it.unreadCount }
 }
 
-class MomoViewModel(app: Application) : AndroidViewModel(app) {
+class OrcaViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = ServerPrefs(app)
     private val notifier = NotificationHelper(app)
-    private val api = MomoApiClient(prefs, viewModelScope, app)
+    private val api = OrcaApiClient(prefs, viewModelScope, app)
 
     private val _uiState = MutableStateFlow(
-        MomoUiState(
+        OrcaUiState(
             soundEnabled = prefs.soundEnabled,
             notificationsEnabled = prefs.notificationsEnabled,
             bgServiceEnabled = prefs.bgServiceEnabled,
@@ -93,7 +93,7 @@ class MomoViewModel(app: Application) : AndroidViewModel(app) {
             isPaired = prefs.isPaired,
         )
     )
-    val uiState: StateFlow<MomoUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<OrcaUiState> = _uiState.asStateFlow()
     val wsConnected: StateFlow<Boolean> = api.wsConnected
 
     var isAppInForeground: Boolean = true
@@ -126,9 +126,9 @@ class MomoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncBackgroundService() {
         if (prefs.notificationsEnabled && prefs.bgServiceEnabled) {
-            MomoSyncService.start(getApplication())
+            OrcaSyncService.start(getApplication())
         } else {
-            MomoSyncService.stop(getApplication())
+            OrcaSyncService.stop(getApplication())
         }
     }
 
@@ -248,7 +248,7 @@ class MomoViewModel(app: Application) : AndroidViewModel(app) {
                         if (msg.role == "assistant" && targetChar?.isMuted != true) {
                             val notify = prefs.notificationsEnabled && NotificationState.shouldNotify(msg.characterId)
                             if (notify) {
-                                val roomName = targetChar?.name ?: msg.senderName.ifBlank { "MomoTalk" }
+                                val roomName = targetChar?.name ?: msg.senderName.ifBlank { "OrcaTalk" }
                                 val isGrp = targetChar?.isGroup == true
                                 val sName = if (isGrp && msg.senderName.isNotBlank()) msg.senderName else roomName
                                 val avImg = if (isGrp && msg.senderAvatarImage.isNotBlank()) {
@@ -259,7 +259,7 @@ class MomoViewModel(app: Application) : AndroidViewModel(app) {
                                 val avCol = if (isGrp && msg.senderAvatarColor.isNotBlank()) {
                                     msg.senderAvatarColor
                                 } else {
-                                    targetChar?.avatarColor ?: "#FB90A5"
+                                    targetChar?.avatarColor ?: "#2391A6"
                                 }
                                 val avTxt = if (isGrp && msg.senderName.isNotBlank()) {
                                     msg.senderName.take(1)
@@ -673,7 +673,7 @@ class MomoViewModel(app: Application) : AndroidViewModel(app) {
                 id = 0,
                 name = name.trim(),
                 subtitle = subtitle.trim().ifBlank { "よろしくね！" },
-                userName = "先生",
+                userName = "あなた",
                 persona = persona.trim().ifBlank {
                     "${name.trim()}として親しみやすいチャット口調で自然に会話する。"
                 },

@@ -1,11 +1,11 @@
-package com.momotalk.app.notify
+package com.orcatalk.app.notify
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
-import com.momotalk.app.data.MomoApiClient
-import com.momotalk.app.data.ServerPrefs
+import com.orcatalk.app.data.OrcaApiClient
+import com.orcatalk.app.data.ServerPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,8 +14,8 @@ import kotlinx.coroutines.launch
 /** Handles inline Direct Reply and Mark-as-Read actions directly from the notification shade. */
 class DirectReplyReceiver : BroadcastReceiver() {
     companion object {
-        const val ACTION_REPLY = "com.momotalk.app.ACTION_DIRECT_REPLY"
-        const val ACTION_MARK_READ = "com.momotalk.app.ACTION_MARK_READ"
+        const val ACTION_REPLY = "com.orcatalk.app.ACTION_DIRECT_REPLY"
+        const val ACTION_MARK_READ = "com.orcatalk.app.ACTION_MARK_READ"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -26,7 +26,7 @@ class DirectReplyReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val prefs = ServerPrefs(context)
-        val api = MomoApiClient(prefs, scope, context)
+        val api = OrcaApiClient(prefs, scope, context)
         val notifier = NotificationHelper(context)
 
         scope.launch {

@@ -1,4 +1,4 @@
-package com.momotalk.app.notify
+package com.orcatalk.app.notify
 
 /** Process-wide foreground tracking and message-ID deduplication across UI & background sync. */
 object NotificationState {

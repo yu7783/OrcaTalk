@@ -70,19 +70,19 @@ def set_autostart_enabled(enabled: bool, startup_dir: Optional[Path] = None) -> 
         return True
 
     env = os.environ.copy()
-    env["MOMO_LNK_PATH"] = str(lnk_path)
-    env["MOMO_TARGET_EXE"] = target_exe
-    env["MOMO_RUN_ARGS"] = f'"{run_pc}" --background'
-    env["MOMO_WORK_DIR"] = str(BASE_DIR)
-    env["MOMO_ICON_PATH"] = f"{icon_path},0" if icon_path.exists() else ""
+    env["ORCA_LNK_PATH"] = str(lnk_path)
+    env["ORCA_TARGET_EXE"] = target_exe
+    env["ORCA_RUN_ARGS"] = f'"{run_pc}" --background'
+    env["ORCA_WORK_DIR"] = str(BASE_DIR)
+    env["ORCA_ICON_PATH"] = f"{icon_path},0" if icon_path.exists() else ""
 
     ps_script = (
         "$sh = New-Object -ComObject WScript.Shell; "
-        "$sc = $sh.CreateShortcut($env:MOMO_LNK_PATH); "
-        "$sc.TargetPath = $env:MOMO_TARGET_EXE; "
-        "$sc.Arguments = $env:MOMO_RUN_ARGS; "
-        "$sc.WorkingDirectory = $env:MOMO_WORK_DIR; "
-        "if ($env:MOMO_ICON_PATH) { $sc.IconLocation = $env:MOMO_ICON_PATH }; "
+        "$sc = $sh.CreateShortcut($env:ORCA_LNK_PATH); "
+        "$sc.TargetPath = $env:ORCA_TARGET_EXE; "
+        "$sc.Arguments = $env:ORCA_RUN_ARGS; "
+        "$sc.WorkingDirectory = $env:ORCA_WORK_DIR; "
+        "if ($env:ORCA_ICON_PATH) { $sc.IconLocation = $env:ORCA_ICON_PATH }; "
         "$sc.Description = 'OrcaTalk Background Resident'; "
         "$sc.WindowStyle = 7; "
         "$sc.Save()"

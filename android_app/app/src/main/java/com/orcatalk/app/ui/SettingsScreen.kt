@@ -1,4 +1,4 @@
-package com.momotalk.app.ui
+package com.orcatalk.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,23 +48,23 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.momotalk.app.data.CharacterProfile
-import com.momotalk.app.data.DiscoveredPc
-import com.momotalk.app.data.LoreEntry
-import com.momotalk.app.data.RagHit
-import com.momotalk.app.data.ScheduleSlot
-import com.momotalk.app.ui.theme.LineBg
-import com.momotalk.app.ui.theme.LineGreen
-import com.momotalk.app.ui.theme.LineSurface
-import com.momotalk.app.ui.theme.LineSurfaceElevated
-import com.momotalk.app.ui.theme.LineTextPrimary
-import com.momotalk.app.ui.theme.LineTextSecondary
+import com.orcatalk.app.data.CharacterProfile
+import com.orcatalk.app.data.DiscoveredPc
+import com.orcatalk.app.data.LoreEntry
+import com.orcatalk.app.data.RagHit
+import com.orcatalk.app.data.ScheduleSlot
+import com.orcatalk.app.ui.theme.OrcaBg
+import com.orcatalk.app.ui.theme.OrcaAccent
+import com.orcatalk.app.ui.theme.OrcaSurface
+import com.orcatalk.app.ui.theme.OrcaSurfaceElevated
+import com.orcatalk.app.ui.theme.OrcaTextPrimary
+import com.orcatalk.app.ui.theme.OrcaTextSecondary
 import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    state: MomoUiState,
+    state: OrcaUiState,
     initialTab: Int,
     showBackButton: Boolean = true,
     onBack: () -> Unit,
@@ -99,18 +99,18 @@ fun SettingsScreen(
     val tabTitles = listOf("接続・LLM", "キャラ", "RAG", "スケジュール", "詳細")
 
     Scaffold(
-        containerColor = LineBg,
+        containerColor = OrcaBg,
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = LineSurface,
-                        titleContentColor = LineTextPrimary,
+                        containerColor = OrcaSurface,
+                        titleContentColor = OrcaTextPrimary,
                     ),
                     navigationIcon = {
                         if (showBackButton) {
                             IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る", tint = LineTextPrimary)
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る", tint = OrcaTextPrimary)
                             }
                         }
                     },
@@ -118,8 +118,8 @@ fun SettingsScreen(
                 )
                 ScrollableTabRow(
                     selectedTabIndex = selectedTab,
-                    containerColor = LineSurface,
-                    contentColor = LineGreen,
+                    containerColor = OrcaSurface,
+                    contentColor = OrcaAccent,
                     edgePadding = 8.dp,
                 ) {
                     tabTitles.forEachIndexed { idx, title ->
@@ -129,7 +129,7 @@ fun SettingsScreen(
                             text = {
                                 Text(
                                     title,
-                                    color = if (selectedTab == idx) LineGreen else LineTextSecondary,
+                                    color = if (selectedTab == idx) OrcaAccent else OrcaTextSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                 )
@@ -185,12 +185,12 @@ fun SettingsScreen(
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = LineSurface),
+        colors = CardDefaults.cardColors(containerColor = OrcaSurface),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, color = LineTextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            Text(title, color = OrcaTextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
             content()
         }
     }
@@ -215,7 +215,7 @@ private fun CharacterSelectorStrip(
 
 @Composable
 private fun LlmAndServerTab(
-    state: MomoUiState,
+    state: OrcaUiState,
     onReconnectHost: (String, Int) -> Unit,
     onUpdateSettings: (JSONObject) -> Unit,
     onTestLlm: ((String) -> Unit) -> Unit,
@@ -246,26 +246,26 @@ private fun LlmAndServerTab(
     SectionCard("PCハブ接続・ペアリング") {
         Text(
             text = "${if (state.isPaired) "🔒 ペアリング済" else "⚠️ 未ペアリング"} | ${state.activeEndpointLabel} (${state.activeUrl})",
-            color = if (state.isPaired) LineGreen else Color(0xFFF59E0B),
+            color = if (state.isPaired) OrcaAccent else Color(0xFFF59E0B),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = "外出先URL: ${state.remoteUrl.ifBlank { "未登録（自宅Wi-FiでPCに繋ぐと自動同期）" }}",
-            color = if (state.remoteUrl.isNotBlank()) LineGreen else LineTextSecondary,
+            color = if (state.remoteUrl.isNotBlank()) OrcaAccent else OrcaTextSecondary,
             fontSize = 11.sp,
         )
         Button(
             onClick = { showPairing = true },
-            colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("⚡ ワンタップ接続 / QRペアリング", color = Color.White, fontWeight = FontWeight.Bold) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onTestSwitchEndpoint, modifier = Modifier.weight(1f)) {
-                Text("🔄 自動切替テスト", color = LineTextPrimary, fontSize = 11.5.sp)
+                Text("🔄 自動切替テスト", color = OrcaTextPrimary, fontSize = 11.5.sp)
             }
             OutlinedButton(onClick = { showManualIp = !showManualIp }) {
-                Text(if (showManualIp) "▲ 手動IP閉じる" else "▼ 手動IP", color = LineTextSecondary, fontSize = 11.5.sp)
+                Text(if (showManualIp) "▲ 手動IP閉じる" else "▼ 手動IP", color = OrcaTextSecondary, fontSize = 11.5.sp)
             }
         }
         if (showManualIp) {
@@ -273,7 +273,7 @@ private fun LlmAndServerTab(
             OutlinedTextField(value = pcPort, onValueChange = { pcPort = it }, label = { Text("ポート") }, modifier = Modifier.fillMaxWidth())
             OutlinedButton(
                 onClick = { onReconnectHost(pcHost, pcPort.toIntOrNull() ?: 8000) },
-            ) { Text("このIPで再接続", color = LineTextPrimary) }
+            ) { Text("このIPで再接続", color = OrcaTextPrimary) }
         }
     }
 
@@ -321,7 +321,7 @@ private fun LlmAndServerTab(
                         put("history_limit", histLim.toIntOrNull() ?: 20)
                     })
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
             ) { Text("LLM設定を保存", color = Color.White) }
 
             OutlinedButton(onClick = {
@@ -330,14 +330,14 @@ private fun LlmAndServerTab(
             }) { Text("🔌 接続テスト") }
         }
         if (testResult.isNotBlank()) {
-            Text(testResult, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LineTextPrimary)
+            Text(testResult, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OrcaTextPrimary)
         }
     }
 }
 
 @Composable
 private fun ScheduleTab(
-    state: MomoUiState,
+    state: OrcaUiState,
     onUpdateSchedules: (Map<String, List<ScheduleSlot>>) -> Unit,
     onResetSchedules: () -> Unit,
     onUpdateSettings: (JSONObject) -> Unit,
@@ -362,7 +362,7 @@ private fun ScheduleTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(title, color = LineTextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(title, color = OrcaTextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 OutlinedButton(onClick = {
                     editable[key] = slots + ScheduleSlot("12:00", "13:00", "Medium", "新規", "")
                 }) { Text("＋追加", fontSize = 11.sp) }
@@ -371,7 +371,7 @@ private fun ScheduleTab(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(LineSurfaceElevated, RoundedCornerShape(10.dp))
+                        .background(OrcaSurfaceElevated, RoundedCornerShape(10.dp))
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -422,7 +422,7 @@ private fun ScheduleTab(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { onUpdateSchedules(editable.toMap()) },
-                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
             ) { Text("スケジュール保存", color = Color.White) }
             OutlinedButton(onClick = onResetSchedules) { Text("初期化") }
         }
@@ -437,7 +437,7 @@ private fun ScheduleTab(
 
     SectionCard("自発メッセージ確率・クールダウン") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("自発メッセージを有効にする", fontSize = 13.sp, color = LineTextPrimary)
+            Text("自発メッセージを有効にする", fontSize = 13.sp, color = OrcaTextPrimary)
             Switch(checked = proEnabled, onCheckedChange = { proEnabled = it })
         }
         OutlinedTextField(value = cooldown, onValueChange = { cooldown = it }, label = { Text("クールダウン（分）") }, modifier = Modifier.fillMaxWidth())
@@ -456,14 +456,14 @@ private fun ScheduleTab(
                     put("proactive_prob_low", pLow.toDoubleOrNull() ?: 0.03)
                 })
             },
-            colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
         ) { Text("能動設定を保存", color = Color.White) }
     }
 }
 
 @Composable
 private fun CharacterTab(
-    state: MomoUiState,
+    state: OrcaUiState,
     onSelectCharacter: (Int) -> Unit,
     onUpdateCharacter: (CharacterProfile) -> Unit,
     onCreateCharacter: (String) -> Unit,
@@ -504,15 +504,15 @@ private fun CharacterTab(
         OutlinedTextField(value = seeds, onValueChange = { seeds = it }, label = { Text("自発話題シード（1行1つ）") }, minLines = 3, modifier = Modifier.fillMaxWidth())
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("お気に入り (★)", fontSize = 13.sp, color = LineTextPrimary)
+            Text("お気に入り (★)", fontSize = 13.sp, color = OrcaTextPrimary)
             Switch(checked = isFav, onCheckedChange = { isFav = it })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("通知ミュート (🔇)", fontSize = 13.sp, color = LineTextPrimary)
+            Text("通知ミュート (🔇)", fontSize = 13.sp, color = OrcaTextPrimary)
             Switch(checked = isMuted, onCheckedChange = { isMuted = it })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("自発メッセージ参加", fontSize = 13.sp, color = LineTextPrimary)
+            Text("自発メッセージ参加", fontSize = 13.sp, color = OrcaTextPrimary)
             Switch(checked = proOn, onCheckedChange = { proOn = it })
         }
 
@@ -538,7 +538,7 @@ private fun CharacterTab(
                         )
                     )
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
             ) { Text("キャラ設定を保存", color = Color.White) }
 
             OutlinedButton(onClick = onDeleteCharacter) { Text("削除") }
@@ -549,7 +549,7 @@ private fun CharacterTab(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = newCharName, onValueChange = { newCharName = it }, label = { Text("新しいキャラ名") }, modifier = Modifier.weight(1f))
             Button(
-                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                 onClick = {
                     if (newCharName.isNotBlank()) {
                         onCreateCharacter(newCharName)
@@ -563,7 +563,7 @@ private fun CharacterTab(
 
 @Composable
 private fun RagTab(
-    state: MomoUiState,
+    state: OrcaUiState,
     onSelectCharacter: (Int) -> Unit,
     onUpdateSettings: (JSONObject) -> Unit,
     onSaveLore: (LoreEntry) -> Unit,
@@ -592,11 +592,11 @@ private fun RagTab(
 
     SectionCard("RAG設定") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("RAG有効", fontSize = 13.sp, color = LineTextPrimary)
+            Text("RAG有効", fontSize = 13.sp, color = OrcaTextPrimary)
             Switch(checked = ragEnabled, onCheckedChange = { ragEnabled = it })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("Embeddings併用 (--embedding)", fontSize = 13.sp, color = LineTextPrimary)
+            Text("Embeddings併用 (--embedding)", fontSize = 13.sp, color = OrcaTextPrimary)
             Switch(checked = useEmb, onCheckedChange = { useEmb = it })
         }
         OutlinedTextField(value = topK, onValueChange = { topK = it }, label = { Text("Top-K") }, modifier = Modifier.fillMaxWidth())
@@ -608,7 +608,7 @@ private fun RagTab(
                     put("rag_use_embeddings", useEmb)
                 })
             },
-            colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
         ) { Text("RAG設定を保存", color = Color.White) }
     }
 
@@ -616,13 +616,13 @@ private fun RagTab(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, label = { Text("検索クエリ") }, modifier = Modifier.weight(1f))
             Button(
-                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                 onClick = { onSearchLore(searchQuery) { searchHits = it } },
             ) { Text("検索", color = Color.White) }
         }
         searchHits.forEach { hit ->
-            Text("・[${hit.score}] ${hit.title} (${hit.reason})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LineGreen)
-            Text(hit.content, fontSize = 11.sp, color = LineTextSecondary)
+            Text("・[${hit.score}] ${hit.title} (${hit.reason})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OrcaAccent)
+            Text(hit.content, fontSize = 11.sp, color = OrcaTextSecondary)
         }
     }
 
@@ -636,7 +636,7 @@ private fun RagTab(
         OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("内容") }, minLines = 3, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = always, onCheckedChange = { always = it })
-            Text("常時プロンプトに含める", fontSize = 12.sp, color = LineTextPrimary)
+            Text("常時プロンプトに含める", fontSize = 12.sp, color = OrcaTextPrimary)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -658,7 +658,7 @@ private fun RagTab(
                     )
                     editId = 0; title = ""; keywords = ""; content = ""; always = false
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
             ) { Text(if (editId == 0) "追加" else "更新", color = Color.White) }
             if (editId != 0) {
                 OutlinedButton(onClick = {
@@ -673,7 +673,7 @@ private fun RagTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(LineSurfaceElevated, RoundedCornerShape(10.dp))
+                    .background(OrcaSurfaceElevated, RoundedCornerShape(10.dp))
                     .padding(10.dp),
             ) {
                 Row(
@@ -681,7 +681,7 @@ private fun RagTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(item.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = LineTextPrimary, modifier = Modifier.weight(1f))
+                    Text(item.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = OrcaTextPrimary, modifier = Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = {
                             editId = item.id
@@ -695,7 +695,7 @@ private fun RagTab(
                         OutlinedButton(onClick = { onDeleteLore(item.id) }) { Text("削除", fontSize = 11.sp) }
                     }
                 }
-                Text(item.content, fontSize = 12.sp, color = LineTextSecondary)
+                Text(item.content, fontSize = 12.sp, color = OrcaTextSecondary)
             }
         }
     }
@@ -703,7 +703,7 @@ private fun RagTab(
 
 @Composable
 private fun DebugTab(
-    state: MomoUiState,
+    state: OrcaUiState,
     onUpdateSettings: (JSONObject) -> Unit,
     onTriggerProactive: (String, Int?) -> Unit,
     onRefreshLogs: () -> Unit,
@@ -723,37 +723,37 @@ private fun DebugTab(
     SectionCard("通知・動作設定") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("メッセージ通知 (ポップアップ)", fontSize = 13.sp, color = LineTextPrimary, fontWeight = FontWeight.Bold)
+                Text("メッセージ通知 (ポップアップ)", fontSize = 13.sp, color = OrcaTextPrimary, fontWeight = FontWeight.Bold)
                 Text(
                     if (state.notifPermissionGranted) "OS通知権限：許可済み" else "OS通知権限がオフです（下のボタンで許可）",
                     fontSize = 11.sp,
-                    color = if (state.notifPermissionGranted) LineGreen else Color(0xFFEF4444),
+                    color = if (state.notifPermissionGranted) OrcaAccent else Color(0xFFEF4444),
                 )
             }
             Switch(checked = state.notificationsEnabled, onCheckedChange = { onToggleNotifications() })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("バックグラウンド常駐受信", fontSize = 13.sp, color = LineTextPrimary)
-                Text("アプリを閉じていてもPCから着信通知を受信", fontSize = 11.sp, color = LineTextSecondary)
+                Text("バックグラウンド常駐受信", fontSize = 13.sp, color = OrcaTextPrimary)
+                Text("アプリを閉じていてもPCから着信通知を受信", fontSize = 11.sp, color = OrcaTextSecondary)
             }
             Switch(checked = state.bgServiceEnabled, onCheckedChange = { onToggleBgService() })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("着信音 (🔔)", fontSize = 13.sp, color = LineTextPrimary)
+            Text("着信音 (🔔)", fontSize = 13.sp, color = OrcaTextPrimary)
             Switch(checked = state.soundEnabled, onCheckedChange = { onToggleSound() })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = onSendTestNotification,
-                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
             ) { Text("🔔 テスト通知を送信", color = Color.White, fontSize = 12.sp) }
             OutlinedButton(onClick = onOpenNotifSettings) {
                 Text(if (state.notifPermissionGranted) "OS通知設定" else "通知権限を許可", fontSize = 12.sp)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("デバッグ高速化モード（最大3秒）", fontSize = 13.sp, color = LineTextPrimary)
+            Text("デバッグ高速化モード（最大3秒）", fontSize = 13.sp, color = OrcaTextPrimary)
             Switch(checked = fastMode, onCheckedChange = { fastMode = it })
         }
         OutlinedTextField(
@@ -767,7 +767,7 @@ private fun DebugTab(
                 OutlinedButton(onClick = { timeOverride = v }) { Text(lbl, fontSize = 11.sp) }
             }
         }
-        Text("発火対象キャラクター:", color = LineTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("発火対象キャラクター:", color = OrcaTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         CharacterSelectorStrip(state.characters, targetCharId) { targetCharId = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -777,7 +777,7 @@ private fun DebugTab(
                         put("debug_time_override", timeOverride.trim())
                     })
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
             ) { Text("反映", color = Color.White) }
             Button(onClick = { onTriggerProactive("initial", targetCharId) }) { Text("⚡ 自発発火") }
             OutlinedButton(onClick = { onTriggerProactive("followup", targetCharId) }) { Text("💬 追撃") }
@@ -786,9 +786,9 @@ private fun DebugTab(
 
     val sched = state.status.schedule
     SectionCard("現在の状態") {
-        Text("${sched.dateStr} (${sched.weekdayJa}) ${sched.timeStr} | ${sched.slotLabel} | レベル: ${sched.level}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LineTextPrimary)
-        Text(sched.contextText, fontSize = 12.sp, color = LineTextSecondary)
-        Text("未返信数: ${state.status.proactiveUnansweredCount} | クールダウン残: ${state.status.cooldownRemainingMinutes}分", fontSize = 12.sp, color = LineTextPrimary)
+        Text("${sched.dateStr} (${sched.weekdayJa}) ${sched.timeStr} | ${sched.slotLabel} | レベル: ${sched.level}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OrcaTextPrimary)
+        Text(sched.contextText, fontSize = 12.sp, color = OrcaTextSecondary)
+        Text("未返信数: ${state.status.proactiveUnansweredCount} | クールダウン残: ${state.status.cooldownRemainingMinutes}分", fontSize = 12.sp, color = OrcaTextPrimary)
     }
 
     SectionCard("エンジンログ") {

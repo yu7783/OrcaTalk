@@ -11,7 +11,7 @@ import websockets
 from PySide6.QtCore import QThread, Signal
 
 
-class MomoRestClient:
+class OrcaRestClient:
     """Synchronous REST client for Talk(PC) endpoints."""
 
     def __init__(self, base_url: str = "http://127.0.0.1:8000") -> None:

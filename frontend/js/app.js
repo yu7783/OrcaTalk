@@ -70,7 +70,7 @@
       img.alt = char.name;
       el.appendChild(img);
     } else {
-      el.style.background = char.avatar_color || "#FB90A5";
+      el.style.background = char.avatar_color || "#2391a6";
       el.textContent = char.avatar_text || (char.name ? char.name[0] : "?");
     }
   }
@@ -180,7 +180,7 @@
       sub.className = "char-item-sub";
       sub.textContent = previewText.replace(/\n/g, " ");
       if (c.is_typing) {
-        sub.style.color = "var(--momo-pink-dark)";
+        sub.style.color = "var(--accent-dark)";
         sub.style.fontWeight = "700";
       }
       bottom.appendChild(sub);
@@ -292,7 +292,7 @@
           id: msg.sender_character_id || 0,
           name: msg.sender_name,
           avatar_text: msg.sender_avatar_text || msg.sender_name.slice(0, 1),
-          avatar_color: msg.sender_avatar_color || "#FB90A5",
+          avatar_color: msg.sender_avatar_color || "#2391a6",
           avatar_image: msg.sender_avatar_image || "",
         }
       : state.activeCharacter;
@@ -471,8 +471,8 @@
     scrollToBottom();
 
     if (msg.role === "assistant") {
-      window.MomoSound.playMessageChime();
-      window.MomoSound.notifyBackground(
+      window.OrcaSound.playMessageChime();
+      window.OrcaSound.notifyBackground(
         state.activeCharacter?.name || "OrcaTalk",
         msg.content
       );
@@ -492,7 +492,7 @@
       }
     });
     if (changed) {
-      window.MomoSound.playReadTick();
+      window.OrcaSound.playReadTick();
     }
   }
 
@@ -616,7 +616,7 @@
           !dom.settingsModal.classList.contains("hidden") &&
           debugPanel.classList.contains("active")
         ) {
-          window.MomoSettings.renderDebugTab();
+          window.OrcaSettings.renderDebugTab();
         }
       } else if (data.type === "characters_updated") {
         if (Array.isArray(data.characters)) {
@@ -644,7 +644,7 @@
   // Actions
   // ------------------------------------------------------------------
   async function sendMessage() {
-    window.MomoSound.unlock();
+    window.OrcaSound.unlock();
     const text = dom.input.value.trim();
     if (!text || !state.activeCharacter) return;
 
@@ -753,7 +753,7 @@
   }
 
   function updateSoundIcon() {
-    if (window.MomoSound.isEnabled()) {
+    if (window.OrcaSound.isEnabled()) {
       dom.btnSoundToggle.innerHTML =
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
     } else {
@@ -808,7 +808,7 @@
     });
 
     dom.btnSoundToggle.addEventListener("click", () => {
-      const on = window.MomoSound.toggle();
+      const on = window.OrcaSound.toggle();
       updateSoundIcon();
       showToast(on ? "着信音 ON" : "着信音 OFF");
     });
@@ -821,12 +821,12 @@
     });
     document.getElementById("btn-open-debug-tab").addEventListener("click", () => {
       dom.settingsModal.classList.remove("hidden");
-      window.MomoSettings.switchTab("debug");
+      window.OrcaSettings.switchTab("debug");
     });
 
     document.getElementById("btn-settings-open").addEventListener("click", () => {
       dom.settingsModal.classList.remove("hidden");
-      window.MomoSettings.renderAll();
+      window.OrcaSettings.renderAll();
     });
     document.getElementById("btn-settings-close").addEventListener("click", () => {
       dom.settingsModal.classList.add("hidden");
@@ -866,7 +866,7 @@
   async function init() {
     updateSoundIcon();
     bindEvents();
-    window.MomoSettings.init(state, {
+    window.OrcaSettings.init(state, {
       bootstrap,
       refreshCharacters,
       refreshLore,

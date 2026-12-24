@@ -17,7 +17,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MomoTalk"
+        android:theme="@style/Theme.OrcaTalk"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
@@ -32,12 +32,12 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="momotalk" android:host="pair" />
+                <data android:scheme="orcatalk" android:host="pair" />
             </intent-filter>
         </activity>
 
         <service
-            android:name=".notify.MomoSyncService"
+            android:name=".notify.OrcaSyncService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
 

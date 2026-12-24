@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pc_app.api_client import MomoRestClient, WebSocketWorker
+from pc_app.api_client import OrcaRestClient, WebSocketWorker
 from pc_app.autostart import is_autostart_enabled, set_autostart_enabled
 from pc_app.icons import make_icon
 from pc_app.pairing_dialog import PairingDialog
@@ -51,11 +51,11 @@ from pc_app.theme import (
     CHAT_CANVAS,
     DIALOG_COMMON_QSS,
     MENU_QSS,
-    MOMO_PINK,
-    MOMO_PINK_BORDER,
-    MOMO_PINK_DARK,
-    MOMO_PINK_HOVER,
-    MOMO_PINK_SOFT,
+    ACCENT,
+    ACCENT_BORDER,
+    ACCENT_DARK,
+    ACCENT_HOVER,
+    ACCENT_SOFT,
     SIDEBAR_BG,
     SLIM_SCROLLBAR_QSS,
     SURFACE_MUTED,
@@ -91,12 +91,12 @@ def _create_tray_icon() -> QIcon:
     pix.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(QColor(MOMO_PINK))
+    painter.setBrush(QColor(ACCENT))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawRoundedRect(4, 4, 56, 56, 16, 16)
     painter.setBrush(QColor("#FFFFFF"))
     painter.drawRoundedRect(14, 16, 36, 26, 8, 8)
-    painter.setBrush(QColor(MOMO_PINK))
+    painter.setBrush(QColor(ACCENT))
     painter.drawEllipse(20, 26, 5, 5)
     painter.drawEllipse(29, 26, 5, 5)
     painter.drawEllipse(38, 26, 5, 5)
@@ -140,7 +140,7 @@ class ChatComposerEdit(QPlainTextEdit):
                 color: {TEXT_MAIN};
             }}
             QPlainTextEdit:focus {{
-                border: 1.5px solid {MOMO_PINK};
+                border: 1.5px solid {ACCENT};
                 background: #FFFFFF;
             }}
             """
@@ -171,7 +171,7 @@ class ChatComposerEdit(QPlainTextEdit):
         super().keyPressEvent(event)
 
 
-class MomoMainWindow(QMainWindow):
+class OrcaMainWindow(QMainWindow):
     """Native PC OrcaTalk application window."""
 
     _llm_status_signal = Signal(dict)
@@ -186,7 +186,7 @@ class MomoMainWindow(QMainWindow):
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
-        self.rest = MomoRestClient(hub_url)
+        self.rest = OrcaRestClient(hub_url)
         self._llm_runner = llm_runner
         self._llm_poll_busy = False
         self._minimize_to_tray = minimize_to_tray
@@ -273,7 +273,7 @@ class MomoMainWindow(QMainWindow):
         brand_bar.setObjectName("brandBar")
         brand_bar.setFixedHeight(60)
         brand_bar.setStyleSheet(
-            f"#brandBar {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {MOMO_PINK}, stop:1 {MOMO_PINK_DARK}); border: none; }}"
+            f"#brandBar {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT}, stop:1 {ACCENT_DARK}); border: none; }}"
         )
         brand_lay = QHBoxLayout(brand_bar)
         brand_lay.setContentsMargins(14, 0, 12, 0)
@@ -364,7 +364,7 @@ class MomoMainWindow(QMainWindow):
                 color: {TEXT_MAIN};
             }}
             QLineEdit:focus {{
-                border: 1.5px solid {MOMO_PINK};
+                border: 1.5px solid {ACCENT};
                 background: #FFFFFF;
             }}
             """
@@ -392,9 +392,9 @@ class MomoMainWindow(QMainWindow):
                 color: {TEXT_MAIN};
             }}
             QPushButton:checked {{
-                background: {MOMO_PINK_SOFT};
-                color: {MOMO_PINK_DARK};
-                border: 1px solid {MOMO_PINK_BORDER};
+                background: {ACCENT_SOFT};
+                color: {ACCENT_DARK};
+                border: 1px solid {ACCENT_BORDER};
             }}
         """
         for key, label in (
@@ -436,8 +436,8 @@ class MomoMainWindow(QMainWindow):
                 border: 1px solid transparent;
             }}
             QListWidget::item:selected {{
-                background: {MOMO_PINK_SOFT};
-                border: 1px solid {MOMO_PINK_BORDER};
+                background: {ACCENT_SOFT};
+                border: 1px solid {ACCENT_BORDER};
             }}
             QListWidget::item:hover:!selected {{
                 background: {SURFACE_MUTED};
@@ -483,7 +483,7 @@ class MomoMainWindow(QMainWindow):
         self.remote_status_btn.clicked.connect(self._open_pairing_dialog)
 
         pair_btn = QPushButton("スマホ接続・QRコード")
-        pair_btn.setIcon(make_icon("phone", MOMO_PINK_DARK, 15))
+        pair_btn.setIcon(make_icon("phone", ACCENT_DARK, 15))
         pair_btn.setIconSize(QSize(15, 15))
         pair_btn.setMinimumHeight(32)
         pair_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -491,9 +491,9 @@ class MomoMainWindow(QMainWindow):
         pair_btn.setStyleSheet(
             f"""
             QPushButton {{
-                background: {MOMO_PINK_SOFT};
-                color: {MOMO_PINK_DARK};
-                border: 1px solid {MOMO_PINK_BORDER};
+                background: {ACCENT_SOFT};
+                color: {ACCENT_DARK};
+                border: 1px solid {ACCENT_BORDER};
                 border-radius: 9px;
                 padding: 5px 10px;
                 font-size: 12px;
@@ -501,7 +501,7 @@ class MomoMainWindow(QMainWindow):
             }}
             QPushButton:hover {{
                 background: #FFE4EA;
-                border-color: {MOMO_PINK};
+                border-color: {ACCENT};
             }}
             """
         )
@@ -526,7 +526,7 @@ class MomoMainWindow(QMainWindow):
         header.setObjectName("chatHeader")
         header.setFixedHeight(60)
         header.setStyleSheet(
-            f"#chatHeader {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {MOMO_PINK}, stop:1 {MOMO_PINK_DARK}); border: none; }}"
+            f"#chatHeader {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT}, stop:1 {ACCENT_DARK}); border: none; }}"
         )
         h_lay = QHBoxLayout(header)
         h_lay.setContentsMargins(16, 0, 14, 0)
@@ -785,7 +785,7 @@ class MomoMainWindow(QMainWindow):
         self.btn_scroll_latest.setStyleSheet(
             f"""
             QPushButton {{
-                background: {MOMO_PINK_DARK};
+                background: {ACCENT_DARK};
                 color: #FFFFFF;
                 border: none;
                 border-radius: 15px;
@@ -794,7 +794,7 @@ class MomoMainWindow(QMainWindow):
                 font-weight: 800;
             }}
             QPushButton:hover {{
-                background: {MOMO_PINK_HOVER};
+                background: {ACCENT_HOVER};
             }}
             """
         )
@@ -825,7 +825,7 @@ class MomoMainWindow(QMainWindow):
         send_btn.setStyleSheet(
             f"""
             QPushButton {{
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {MOMO_PINK}, stop:1 {MOMO_PINK_DARK});
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT}, stop:1 {ACCENT_DARK});
                 color: #FFFFFF;
                 border: none;
                 border-radius: 21px;
@@ -834,10 +834,10 @@ class MomoMainWindow(QMainWindow):
                 font-size: 13.5px;
             }}
             QPushButton:hover {{
-                background: {MOMO_PINK_HOVER};
+                background: {ACCENT_HOVER};
             }}
             QPushButton:pressed {{
-                background: #DC4B69;
+                background: #125E70;
             }}
             """
         )
@@ -954,7 +954,7 @@ class MomoMainWindow(QMainWindow):
     def _open_add_menu(self) -> None:
         menu = QMenu(self)
         act_store = menu.addAction(make_icon("star", "#2563EB", 14), "🌐 ワールド＆キャラを追加 (Store)")
-        act_preset = menu.addAction(make_icon("star", MOMO_PINK_DARK, 14), "プリセットキャラを追加")
+        act_preset = menu.addAction(make_icon("star", ACCENT_DARK, 14), "プリセットキャラを追加")
         act_group = menu.addAction(make_icon("users", "#4F46E5", 14), "グループチャットを作成")
         act_custom = menu.addAction(make_icon("plus", TEXT_MAIN, 14), "オリジナルキャラを作成")
         pos = self.btn_add_menu.mapToGlobal(QPoint(0, self.btn_add_menu.height() + 4))
@@ -1186,7 +1186,7 @@ class MomoMainWindow(QMainWindow):
         lay.setSpacing(8)
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        av = AvatarWidget(size=60, ring_color=MOMO_PINK_BORDER)
+        av = AvatarWidget(size=60, ring_color=ACCENT_BORDER)
         av.set_character(char)
         lay.addWidget(av, alignment=Qt.AlignmentFlag.AlignCenter)
 
@@ -1208,7 +1208,7 @@ class MomoMainWindow(QMainWindow):
         hint = QLabel("メッセージを送って会話を始めましょう")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hint.setStyleSheet(
-            f"border: none; background: {MOMO_PINK_SOFT}; color: {MOMO_PINK_DARK}; "
+            f"border: none; background: {ACCENT_SOFT}; color: {ACCENT_DARK}; "
             "border-radius: 10px; padding: 6px 12px; margin-top: 6px; font-size: 11.5px; font-weight: 700;"
         )
         lay.addWidget(hint)
@@ -1652,9 +1652,9 @@ class MomoMainWindow(QMainWindow):
         form.setSpacing(8)
 
         name_ed = QLineEdit()
-        name_ed.setPlaceholderText("例: セミナー会議室 / 給食部＋美食研究会")
+        name_ed.setPlaceholderText("例: 週末キャンプ会議 / カフェ夜番チーム")
         scen_ed = QLineEdit()
-        scen_ed.setPlaceholderText("例: 放課後のグループチャット")
+        scen_ed.setPlaceholderText("例: 仕事終わりのグループチャット")
         form.addRow("グループ名:", name_ed)
         form.addRow("シチュエーション:", scen_ed)
         lay.addLayout(form)

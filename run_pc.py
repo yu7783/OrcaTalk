@@ -13,7 +13,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from pc_app.llm_runner import EmbeddedLLMServer
-from pc_app.main_window import MomoMainWindow
+from pc_app.main_window import OrcaMainWindow
 from pc_app.server_runner import EmbeddedHubServer, get_lan_ips
 from pc_app.theme import apply_app_theme
 
@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Android App IP: {ip} (Port: 8000)")
     print("=" * 60)
 
-    win = MomoMainWindow(
+    win = OrcaMainWindow(
         hub_url="http://127.0.0.1:8000",
         ws_url="ws://127.0.0.1:8000/ws",
         llm_runner=llm_runner,

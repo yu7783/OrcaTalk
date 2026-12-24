@@ -443,7 +443,7 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         msgs_alt, _, _ = await build_chat_messages(
             character=char_no_ex,
             history=[
-                {"role": "assistant", "content": "先生、書類の提出期限ですよ。"},
+                {"role": "assistant", "content": "店長、書類の提出期限ですよ。"},
                 {"role": "user", "content": "ごめん今出す！"},
             ],
             lore_entries=lore,
@@ -717,7 +717,7 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
                         name TEXT NOT NULL,
                         subtitle TEXT DEFAULT '',
                         avatar_text TEXT DEFAULT '',
-                        avatar_color TEXT DEFAULT '#FB90A5',
+                        avatar_color TEXT DEFAULT '#2391A6',
                         avatar_image TEXT DEFAULT '',
                         user_name TEXT DEFAULT 'あなた',
                         persona TEXT NOT NULL,
@@ -1236,14 +1236,14 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         st_token = mgr.get_status(
             {
                 **self.db.get_settings(),
-                "remote_public_url": "https://momo.example.com",
+                "remote_public_url": "https://orca.example.com",
                 "cloudflare_tunnel_token": "secret-token-never-exposed",
             }
         )
         self.assertTrue(st_token["has_tunnel_token"])
         self.assertNotIn("secret-token-never-exposed", str(st_token))
         self.assertEqual(st_token["tunnel_mode"], "custom")
-        self.assertEqual(st_token["effective_remote_url"], "https://momo.example.com")
+        self.assertEqual(st_token["effective_remote_url"], "https://orca.example.com")
 
         # Verify /api/bootstrap and WS init_state & remote_updated broadcast
         app = create_app(db_path=self.db_path)
@@ -2303,9 +2303,9 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
             group_members=gdd_members,
         )
         self.assertEqual(passive_msgs[0]["content"], banter_msgs[0]["content"])
-        self.assertIn("生徒同士の自律会話指示", banter_msgs[-1]["content"])
+        self.assertIn("メンバー同士の自律会話指示", banter_msgs[-1]["content"])
         self.assertIn("4〜6吹き出し", banter_msgs[-1]["content"])
-        self.assertIn("生徒同士が自然に会話・掛け合いを行うターンです", banter_msgs[-1]["content"])
+        self.assertIn("メンバー同士が自然に会話・掛け合いを行うターンです", banter_msgs[-1]["content"])
 
         # 2. Group cadence: 20m cooldown, 2.2x probability boost, continuous banter for unanswered=1..4, limit at 6
         fake_llm = FakeLLMClient(

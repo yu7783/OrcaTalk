@@ -6,15 +6,15 @@ from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication, QPushButton
 
 # OrcaTalk Design Tokens
-MOMO_PINK = "#FB8FA4"
-MOMO_PINK_DARK = "#F26D89"
-MOMO_PINK_HOVER = "#EB5B79"
-MOMO_PINK_SOFT = "#FFF1F4"
-MOMO_PINK_BORDER = "#FBC5D0"
-MOMO_ROSE_BADGE = "#F43F5E"
+ACCENT = "#2391A6"
+ACCENT_DARK = "#17748A"
+ACCENT_HOVER = "#125E70"
+ACCENT_SOFT = "#EAF6F8"
+ACCENT_BORDER = "#B3DCE3"
+BADGE_RED = "#F43F5E"
 
-SENSEI_BLUE_START = "#4E92F8"
-SENSEI_BLUE_END = "#3B82F6"
+USER_BUBBLE_START = "#2C5F86"
+USER_BUBBLE_END = "#1D4567"
 
 CHAT_CANVAS = "#EEF2F7"
 SIDEBAR_BG = "#FFFFFF"
@@ -94,7 +94,7 @@ QMenu::item {
     margin: 1px 2px;
 }
 QMenu::item:selected {
-    background: #FFF1F4;
+    background: #EAF6F8;
     color: #E11D48;
 }
 QMenu::separator {
@@ -139,9 +139,9 @@ QTabBar::tab:hover:!selected {
 }
 QTabBar::tab:selected {
     background: #FFFFFF;
-    color: #F26D89;
+    color: #17748A;
     border: 1px solid #E2E8F0;
-    border-bottom: 2px solid #F26D89;
+    border-bottom: 2px solid #17748A;
 }
 QGroupBox {
     background: #FFFFFF;
@@ -170,11 +170,11 @@ QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     padding: 6px 10px;
     color: #1E293B;
     font-size: 12.5px;
-    selection-background-color: #FBC5D0;
+    selection-background-color: #B3DCE3;
     selection-color: #0F172A;
 }
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
-    border: 1.5px solid #FB8FA4;
+    border: 1.5px solid #2391A6;
     background: #FFFFFF;
 }
 QListWidget {
@@ -190,7 +190,7 @@ QListWidget::item {
     border-radius: 6px;
 }
 QListWidget::item:selected {
-    background: #FFF1F4;
+    background: #EAF6F8;
     color: #E11D48;
 }
 QCheckBox {
@@ -218,20 +218,20 @@ QPushButton:disabled {
 }
 QPushButton[btnRole="primary"],
 QPushButton[primary="true"] {
-    background: #F26D89;
+    background: #17748A;
     color: #FFFFFF;
     border: 1px solid #E55A78;
 }
 QPushButton[btnRole="primary"]:hover,
 QPushButton[primary="true"]:hover {
-    background: #EB5B79;
-    border-color: #DC4B69;
+    background: #125E70;
+    border-color: #125E70;
 }
 QPushButton[btnRole="primary"]:disabled,
 QPushButton[primary="true"]:disabled {
-    background: #FBC5D0;
+    background: #B3DCE3;
     color: #FFFFFF;
-    border-color: #FBC5D0;
+    border-color: #B3DCE3;
 }
 QPushButton[btnRole="success"] {
     background: #059669;

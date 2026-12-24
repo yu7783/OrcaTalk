@@ -13,11 +13,11 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.momotalk.app"
+    namespace = "com.orcatalk.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.momotalk.app"
+        applicationId = "com.orcatalk.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 2

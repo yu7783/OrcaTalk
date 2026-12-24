@@ -19,8 +19,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pc_app.api_client import MomoRestClient
-from pc_app.theme import BORDER_SUBTLE, MOMO_PINK, MOMO_PINK_DARK, TEXT_MAIN, TEXT_SUB
+from pc_app.api_client import OrcaRestClient
+from pc_app.theme import BORDER_SUBTLE, ACCENT, ACCENT_DARK, TEXT_MAIN, TEXT_SUB
 
 
 class WorldStoreDialog(QDialog):
@@ -30,7 +30,7 @@ class WorldStoreDialog(QDialog):
 
     def __init__(
         self,
-        rest: MomoRestClient,
+        rest: OrcaRestClient,
         default_repo_url: str = "",
         parent: Optional[QWidget] = None,
     ) -> None:
@@ -150,8 +150,8 @@ class WorldStoreDialog(QDialog):
             wh.addWidget(title, 1)
             w_btn = QPushButton("ワールド一括追加")
             w_btn.setStyleSheet(
-                f"QPushButton {{ background: {MOMO_PINK}; color: #fff; border: none; border-radius: 6px; padding: 5px 10px; font-weight: 700; }}"
-                f"QPushButton:hover {{ background: {MOMO_PINK_DARK}; }}"
+                f"QPushButton {{ background: {ACCENT}; color: #fff; border: none; border-radius: 6px; padding: 5px 10px; font-weight: 700; }}"
+                f"QPushButton:hover {{ background: {ACCENT_DARK}; }}"
             )
             w_btn.clicked.connect(
                 lambda _checked=False, p=w["path"], b=w_btn: self._install("world", p, b)

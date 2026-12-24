@@ -61,7 +61,7 @@ class Database:
                     name TEXT NOT NULL,
                     subtitle TEXT DEFAULT '',
                     avatar_text TEXT DEFAULT '',
-                    avatar_color TEXT DEFAULT '#FB90A5',
+                    avatar_color TEXT DEFAULT '#2391A6',
                     avatar_image TEXT DEFAULT '',
                     user_name TEXT DEFAULT 'あなた',
                     persona TEXT NOT NULL,
@@ -240,7 +240,7 @@ class Database:
                 name,
                 char_data.get("subtitle", ""),
                 char_data.get("avatar_text", name[:1]),
-                char_data.get("avatar_color", "#FB90A5"),
+                char_data.get("avatar_color", "#2391A6"),
                 char_data.get("avatar_image", ""),
                 char_data.get("user_name", "あなた"),
                 char_data.get("persona", "親しみやすい口調で話すキャラクター。"),
@@ -466,7 +466,7 @@ class Database:
                 "id": int(r["id"]),
                 "name": name,
                 "avatar_text": r["avatar_text"] or (name[:1] if name else "?"),
-                "avatar_color": r["avatar_color"] or "#FB90A5",
+                "avatar_color": r["avatar_color"] or "#2391A6",
                 "avatar_image": r["avatar_image"] or "",
                 "is_group": bool(r["is_group"]) if "is_group" in r.keys() else False,
             }
@@ -502,7 +502,7 @@ class Database:
             "name": row["name"],
             "subtitle": row["subtitle"] or "",
             "avatar_text": row["avatar_text"] or (row["name"][:1] if row["name"] else "?"),
-            "avatar_color": row["avatar_color"] or "#FB90A5",
+            "avatar_color": row["avatar_color"] or "#2391A6",
             "avatar_image": row["avatar_image"] or "",
             "user_name": row["user_name"] or "あなた",
             "persona": row["persona"],
@@ -1289,7 +1289,7 @@ class Database:
                     {
                         "group_id": gid,
                         "group_name": grp["name"],
-                        "user_name": grp.get("user_name") or "先生",
+                        "user_name": grp.get("user_name") or "あなた",
                         "member_names": member_names,
                         "messages": msgs,
                     }
@@ -1652,7 +1652,7 @@ class Database:
                     (
                         char_data.get("subtitle", ""),
                         char_data.get("avatar_text", name[:1]),
-                        char_data.get("avatar_color", "#FB90A5"),
+                        char_data.get("avatar_color", "#2391A6"),
                         char_data.get("avatar_image", ""),
                         char_data.get("avatar_image", ""),
                         char_data.get("user_name", "あなた"),

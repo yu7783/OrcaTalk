@@ -24,7 +24,7 @@ if ($null -ne $PywCmd -and (Test-Path $PywCmd.Source)) {
 
 $Shell = New-Object -ComObject WScript.Shell
 
-function New-MomoShortcut {
+function New-OrcaShortcut {
     param(
         [string]$DestLnk,
         [string]$ExtraArgs = "",
@@ -48,25 +48,25 @@ function New-MomoShortcut {
 }
 
 # Always generate branded shortcut in workspace root
-New-MomoShortcut (Join-Path $Root "OrcaTalk.lnk")
+New-OrcaShortcut (Join-Path $Root "OrcaTalk.lnk")
 
 if ($InstallDesktop) {
     $desktop = [Environment]::GetFolderPath("Desktop")
     if ($desktop) {
-        New-MomoShortcut (Join-Path $desktop "OrcaTalk.lnk")
+        New-OrcaShortcut (Join-Path $desktop "OrcaTalk.lnk")
     }
 }
 
 if ($InstallStartMenu) {
     $programs = [Environment]::GetFolderPath("Programs")
     if ($programs) {
-        New-MomoShortcut (Join-Path $programs "OrcaTalk.lnk")
+        New-OrcaShortcut (Join-Path $programs "OrcaTalk.lnk")
     }
 }
 
 if ($InstallStartup) {
     $startup = [Environment]::GetFolderPath("Startup")
     if ($startup) {
-        New-MomoShortcut (Join-Path $startup "OrcaTalk.lnk") -ExtraArgs "--background" -WindowStyle 7
+        New-OrcaShortcut (Join-Path $startup "OrcaTalk.lnk") -ExtraArgs "--background" -WindowStyle 7
     }
 }

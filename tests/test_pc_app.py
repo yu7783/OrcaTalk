@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from backend.main import create_app
 from pc_app.llm_runner import EmbeddedLLMServer
-from pc_app.main_window import MomoMainWindow
+from pc_app.main_window import OrcaMainWindow
 from pc_app.pairing_dialog import PairingDialog
 from pc_app.settings_dialog import SettingsDialog
 from pc_app.widgets import MessageBubbleRow, TypingIndicatorRow
@@ -61,7 +61,7 @@ class PCAppSmokeTests(unittest.TestCase):
                     except Exception:
                         time.sleep(0.05)
 
-                win = MomoMainWindow(
+                win = OrcaMainWindow(
                     hub_url=base_url,
                     ws_url=f"ws://127.0.0.1:{port}/ws",
                     start_ws=False,
@@ -218,7 +218,7 @@ class PCAppSmokeTests(unittest.TestCase):
                     except Exception:
                         time.sleep(0.05)
 
-                win = MomoMainWindow(
+                win = OrcaMainWindow(
                     hub_url=base_url,
                     ws_url=f"ws://127.0.0.1:{port}/ws",
                     start_ws=False,
@@ -268,7 +268,7 @@ class PCAppSmokeTests(unittest.TestCase):
                         time.sleep(0.05)
 
                 with patch("pc_app.main_window.is_autostart_enabled", return_value=False):
-                    win = MomoMainWindow(
+                    win = OrcaMainWindow(
                         hub_url=base_url,
                         ws_url=f"ws://127.0.0.1:{port}/ws",
                         start_ws=False,

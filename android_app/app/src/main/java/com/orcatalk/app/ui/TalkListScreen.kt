@@ -1,4 +1,4 @@
-package com.momotalk.app.ui
+package com.orcatalk.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -58,22 +58,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import com.momotalk.app.data.CharacterProfile
-import com.momotalk.app.data.DiscoveredPc
-import com.momotalk.app.ui.theme.LineBg
-import com.momotalk.app.ui.theme.LineBorder
-import com.momotalk.app.ui.theme.LineGreen
-import com.momotalk.app.ui.theme.LineRedBadge
-import com.momotalk.app.ui.theme.LineSurface
-import com.momotalk.app.ui.theme.LineSurfaceElevated
-import com.momotalk.app.ui.theme.LineTextMuted
-import com.momotalk.app.ui.theme.LineTextPrimary
-import com.momotalk.app.ui.theme.LineTextSecondary
+import com.orcatalk.app.data.CharacterProfile
+import com.orcatalk.app.data.DiscoveredPc
+import com.orcatalk.app.ui.theme.OrcaBg
+import com.orcatalk.app.ui.theme.OrcaBorder
+import com.orcatalk.app.ui.theme.OrcaAccent
+import com.orcatalk.app.ui.theme.OrcaBadge
+import com.orcatalk.app.ui.theme.OrcaSurface
+import com.orcatalk.app.ui.theme.OrcaSurfaceElevated
+import com.orcatalk.app.ui.theme.OrcaTextMuted
+import com.orcatalk.app.ui.theme.OrcaTextPrimary
+import com.orcatalk.app.ui.theme.OrcaTextSecondary
 import java.time.LocalDate
 
 @Composable
 fun TalkListScreen(
-    state: MomoUiState,
+    state: OrcaUiState,
     wsConnected: Boolean,
     onOpenChat: (Int) -> Unit,
     onCreateCharacter: (String, String, String) -> Unit,
@@ -120,10 +120,10 @@ fun TalkListScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(LineBg)
+            .background(OrcaBg)
             .statusBarsPadding(),
     ) {
-        // Clean LINE-dark Header: トーク       🔥 🔌 +
+        // Compact dark header: トーク       🔥 🔌 +
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -133,7 +133,7 @@ fun TalkListScreen(
         ) {
             Text(
                 text = "トーク",
-                color = LineTextPrimary,
+                color = OrcaTextPrimary,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 20.sp,
             )
@@ -168,7 +168,7 @@ fun TalkListScreen(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(if (wsConnected) LineGreen else LineRedBadge)
+                            .background(if (wsConnected) OrcaAccent else OrcaBadge)
                             .align(Alignment.TopEnd),
                     )
                 }
@@ -177,7 +177,7 @@ fun TalkListScreen(
                     Icon(
                         Icons.Default.Add,
                         contentDescription = "キャラ追加",
-                        tint = LineTextPrimary,
+                        tint = OrcaTextPrimary,
                     )
                 }
             }
@@ -190,27 +190,27 @@ fun TalkListScreen(
                 .padding(horizontal = 16.dp)
                 .height(40.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(LineSurfaceElevated)
+                .background(OrcaSurfaceElevated)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 Icons.Default.Search,
                 contentDescription = null,
-                tint = LineTextMuted,
+                tint = OrcaTextMuted,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
             Box(modifier = Modifier.weight(1f)) {
                 if (searchQuery.isEmpty()) {
-                    Text("検索", color = LineTextMuted, fontSize = 14.sp)
+                    Text("検索", color = OrcaTextMuted, fontSize = 14.sp)
                 }
                 BasicTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = LineTextPrimary, fontSize = 14.sp),
-                    cursorBrush = SolidColor(LineGreen),
+                    textStyle = TextStyle(color = OrcaTextPrimary, fontSize = 14.sp),
+                    cursorBrush = SolidColor(OrcaAccent),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -218,7 +218,7 @@ fun TalkListScreen(
                 Icon(
                     Icons.Default.Close,
                     contentDescription = "クリア",
-                    tint = LineTextSecondary,
+                    tint = OrcaTextSecondary,
                     modifier = Modifier
                         .size(18.dp)
                         .clickable { searchQuery = "" },
@@ -229,12 +229,12 @@ fun TalkListScreen(
         // 1-Tap Pairing & Auto-Discovery Onboarding Card when disconnected or empty
         if (state.connectionError != null || state.characters.isEmpty()) {
             Surface(
-                color = LineSurface,
+                color = OrcaSurface,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .border(1.dp, LineBorder, RoundedCornerShape(14.dp)),
+                    .border(1.dp, OrcaBorder, RoundedCornerShape(14.dp)),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -242,7 +242,7 @@ fun TalkListScreen(
                 ) {
                     Text(
                         text = state.connectionError ?: "PCと接続して会話を始めましょう",
-                        color = LineTextPrimary,
+                        color = OrcaTextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -250,7 +250,7 @@ fun TalkListScreen(
                     if (state.discoveredPcs.isNotEmpty()) {
                         state.discoveredPcs.forEach { pc ->
                             Button(
-                                colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                                colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = { onQuickPair(pc) },
                             ) {
@@ -267,7 +267,7 @@ fun TalkListScreen(
                         Text(
                             text = if (state.isDiscovering) "🔍 同じWi-Fi内のPCを探しています..."
                             else "PCのOrcaTalk画面で「📱 スマホと簡単接続」を開いてください。",
-                            color = LineTextSecondary,
+                            color = OrcaTextSecondary,
                             fontSize = 11.5.sp,
                         )
                     }
@@ -280,10 +280,10 @@ fun TalkListScreen(
                             },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(if (state.isDiscovering || state.loading) "更新中..." else "🔄 再読み込み", color = LineTextPrimary, fontSize = 12.sp)
+                            Text(if (state.isDiscovering || state.loading) "更新中..." else "🔄 再読み込み", color = OrcaTextPrimary, fontSize = 12.sp)
                         }
                         Button(
-                            colors = ButtonDefaults.buttonColors(containerColor = LineSurfaceElevated),
+                            colors = ButtonDefaults.buttonColors(containerColor = OrcaSurfaceElevated),
                             onClick = {
                                 val opts = ScanOptions().apply {
                                     setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -295,14 +295,14 @@ fun TalkListScreen(
                             },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("📷 QR接続", color = LineGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("📷 QR接続", color = OrcaAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                     TextButton(
                         onClick = { showConnectDialog = true },
                         modifier = Modifier.align(Alignment.End),
                     ) {
-                        Text("詳細・コード入力", color = LineTextSecondary, fontSize = 11.sp)
+                        Text("詳細・コード入力", color = OrcaTextSecondary, fontSize = 11.sp)
                     }
                 }
             }
@@ -349,12 +349,12 @@ fun TalkListScreen(
         var selectedMemberIds by remember { mutableStateOf(setOf<Int>()) }
 
         AlertDialog(
-            containerColor = LineSurface,
+            containerColor = OrcaSurface,
             onDismissRequest = { showAddDialog = false },
             title = {
                 Text(
                     if (isGroupMode) "グループチャットを作成" else "新しいキャラクターを追加",
-                    color = LineTextPrimary,
+                    color = OrcaTextPrimary,
                     fontWeight = FontWeight.Bold,
                 )
             },
@@ -367,7 +367,7 @@ fun TalkListScreen(
                         ) {
                             Text(
                                 "👤 キャラ",
-                                color = if (!isGroupMode) LineGreen else LineTextSecondary,
+                                color = if (!isGroupMode) OrcaAccent else OrcaTextSecondary,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
@@ -377,7 +377,7 @@ fun TalkListScreen(
                         ) {
                             Text(
                                 "👥 グループ",
-                                color = if (isGroupMode) LineGreen else LineTextSecondary,
+                                color = if (isGroupMode) OrcaAccent else OrcaTextSecondary,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
@@ -385,18 +385,18 @@ fun TalkListScreen(
 
                     if (!isGroupMode) {
                         if (state.presets.isNotEmpty()) {
-                            Text("プリセットを追加", color = LineTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("プリセットを追加", color = OrcaTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(state.presets) { preset ->
                                     OutlinedButton(onClick = {
                                         onImportPreset(preset.index)
                                         showAddDialog = false
                                     }) {
-                                        Text("＋ ${preset.name}", color = LineGreen, fontSize = 12.sp)
+                                        Text("＋ ${preset.name}", color = OrcaAccent, fontSize = 12.sp)
                                     }
                                 }
                             }
-                            HorizontalDivider(color = LineBorder)
+                            HorizontalDivider(color = OrcaBorder)
                         }
                         OutlinedTextField(
                             value = newName,
@@ -436,7 +436,7 @@ fun TalkListScreen(
                         )
                         Text(
                             "参加メンバー（2人以上選択: ${selectedMemberIds.size}人）",
-                            color = LineTextSecondary,
+                            color = OrcaTextSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -458,7 +458,7 @@ fun TalkListScreen(
                                 ) {
                                     Text(
                                         text = if (checked) "☑️ ${member.name}" else "⬜ ${member.name}",
-                                        color = if (checked) LineGreen else LineTextPrimary,
+                                        color = if (checked) OrcaAccent else OrcaTextPrimary,
                                         fontSize = 13.5.sp,
                                         fontWeight = if (checked) FontWeight.Bold else FontWeight.Normal,
                                     )
@@ -470,7 +470,7 @@ fun TalkListScreen(
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                    colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                     onClick = {
                         if (isGroupMode) {
                             if (newName.isNotBlank() && selectedMemberIds.size >= 2) {
@@ -508,9 +508,9 @@ fun TalkListScreen(
     // Character Long-press Action Dialog (decluttered)
     actionTarget?.let { target ->
         AlertDialog(
-            containerColor = LineSurface,
+            containerColor = OrcaSurface,
             onDismissRequest = { actionTarget = null },
-            title = { Text(target.name, color = LineTextPrimary, fontWeight = FontWeight.ExtraBold) },
+            title = { Text(target.name, color = OrcaTextPrimary, fontWeight = FontWeight.ExtraBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ActionSheetRow(
@@ -551,7 +551,7 @@ fun TalkListScreen(
                     )
                     ActionSheetRow(
                         label = "🗑️ キャラクターを削除",
-                        textColor = LineRedBadge,
+                        textColor = OrcaBadge,
                         onClick = {
                             onDeleteCharacter(target.id)
                             actionTarget = null
@@ -569,11 +569,11 @@ fun TalkListScreen(
 @Composable
 private fun ActionSheetRow(
     label: String,
-    textColor: Color = LineTextPrimary,
+    textColor: Color = OrcaTextPrimary,
     onClick: () -> Unit,
 ) {
     Surface(
-        color = LineSurfaceElevated,
+        color = OrcaSurfaceElevated,
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -629,8 +629,8 @@ private fun TalkCharacterRow(
                     modifier = Modifier
                         .size(13.dp)
                         .clip(CircleShape)
-                        .background(LineGreen)
-                        .border(2.dp, LineBg, CircleShape)
+                        .background(OrcaAccent)
+                        .border(2.dp, OrcaBg, CircleShape)
                         .align(Alignment.BottomEnd),
                 )
             }
@@ -642,7 +642,7 @@ private fun TalkCharacterRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = character.name,
-                    color = LineTextPrimary,
+                    color = OrcaTextPrimary,
                     fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -665,7 +665,7 @@ private fun TalkCharacterRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = preview,
-                color = if (character.isTyping) LineGreen else LineTextSecondary,
+                color = if (character.isTyping) OrcaAccent else OrcaTextSecondary,
                 fontSize = 13.sp,
                 fontWeight = if (character.isTyping) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 2,
@@ -683,7 +683,7 @@ private fun TalkCharacterRow(
             if (timeLabel.isNotBlank()) {
                 Text(
                     text = timeLabel,
-                    color = LineTextMuted,
+                    color = OrcaTextMuted,
                     fontSize = 11.sp,
                 )
             }
@@ -693,7 +693,7 @@ private fun TalkCharacterRow(
                     modifier = Modifier
                         .widthIn(min = 22.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(LineGreen)
+                        .background(OrcaAccent)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {

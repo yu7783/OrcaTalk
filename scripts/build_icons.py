@@ -1,186 +1,267 @@
-"""Minimalist, full-bleed vector-clean icon generator for OrcaTalk (PC, Android legacy mipmaps, PWA)."""
+"""Icon generator for OrcaTalk (PC, Web/PWA, Android).
+
+The emblem is an original design: a speech bubble whose outline is an orca
+(dorsal fin on top, bubble tail at the lower left, white eye patch and belly).
+The path data below is the single source of truth. Running this script
+regenerates every raster icon, the web SVG and the Android vector drawables.
+
+    pip install pillow
+    python scripts/build_icons.py
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
-from PIL import Image, ImageChops, ImageDraw
+import re
+
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS_ICON_DIR = ROOT / "assets" / "icons"
 ANDROID_RES_DIR = ROOT / "android_app" / "app" / "src" / "main" / "res"
 FRONTEND_ICON_DIR = ROOT / "frontend" / "icons"
 
-COLOR_TOP_LEFT = (251, 134, 162)   # #FB86A2
-COLOR_BOTTOM_RIGHT = (243, 99, 136)  # #F36388
+COLOR_SEA_TOP = "#3DB6C6"
+COLOR_SEA_BOTTOM = "#146279"
+COLOR_BODY = "#0B2233"
+COLOR_WHITE = "#FFFFFF"
+
+# All paths use a 108x108 canvas (Android adaptive icon units, safe zone r=33 around 54,54).
+# Only absolute M / L / C / Z commands are used so the PIL renderer below stays tiny.
+BODY_PATH = (
+    "M26,57 C26,47.5 32.5,40.6 41.5,38.2 C41.2,32.6 38.8,27.8 34.8,24.6 "
+    "C43.6,24.8 51.4,29.2 55.4,36.8 C70.6,36.6 82,45.2 82,57 "
+    "C82,68.8 70.2,77 55,77 C50.4,77 46.2,76.2 42.4,74.8 "
+    "L31.4,81.4 C30,82.2 28.4,81 28.9,79.4 L31.6,70.4 C28,66.8 26,62.2 26,57 Z"
+)
+EYE_PATCH_PATH = (
+    "M57.6,53 C57.8,48.4 63.2,45.2 68.6,46.6 C72.4,47.6 73,51.2 69.8,52.8 "
+    "C66,54.6 60.6,56.4 57.6,53 Z"
+)
+BELLY_PATH = (
+    "M81.4,61 C75.4,65 66.4,65.4 58.6,64 C51,62.8 45,66.6 42.4,74.8 "
+    "C46.2,76.2 50.4,77 55,77 C68.8,77 79.4,70.6 81.4,61 Z"
+)
+# Belly inset from the outline, for single-colour silhouettes.
+MONO_BELLY_PATH = (
+    "M77,65.6 C71.6,67.8 65,68 58.4,66.8 C53.2,65.9 49.2,68 47,72.6 "
+    "C49.6,73.2 52.2,73.6 55,73.6 C64.8,73.6 73,70.6 77,65.6 Z"
+)
+
+Point = tuple[float, float]
 
 
-def _eval_cubic(p0: tuple[float, float], p1: tuple[float, float], p2: tuple[float, float], p3: tuple[float, float], steps: int = 40) -> list[tuple[float, float]]:
-    pts: list[tuple[float, float]] = []
-    for i in range(steps + 1):
-        t = i / steps
-        u = 1.0 - t
-        x = (u**3) * p0[0] + 3 * (u**2) * t * p1[0] + 3 * u * (t**2) * p2[0] + (t**3) * p3[0]
-        y = (u**3) * p0[1] + 3 * (u**2) * t * p1[1] + 3 * u * (t**2) * p2[1] + (t**3) * p3[1]
-        pts.append((x, y))
+def _parse(path: str) -> list[tuple[str, list[Point]]]:
+    out: list[tuple[str, list[Point]]] = []
+    for cmd, args in re.findall(r"([MLCZ])([^MLCZ]*)", path):
+        nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", args)]
+        out.append((cmd, list(zip(nums[0::2], nums[1::2]))))
+    return out
+
+
+def _flatten(path: str, steps: int = 48) -> list[Point]:
+    pts: list[Point] = []
+    for cmd, args in _parse(path):
+        if cmd in ("M", "L"):
+            pts.extend(args)
+        elif cmd == "C":
+            for i in range(0, len(args), 3):
+                p0, (p1, p2, p3) = pts[-1], args[i : i + 3]
+                for s in range(1, steps + 1):
+                    t = s / steps
+                    u = 1.0 - t
+                    pts.append(
+                        (
+                            u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
+                            u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1],
+                        )
+                    )
     return pts
 
 
-def _render_diagonal_gradient(size: int) -> Image.Image:
-    """Render smooth full-bleed edge-to-edge diagonal OrcaTalk pink gradient."""
-    img = Image.new("RGBA", (size, size))
-    px = img.load()
-    denom = max(1, 2 * (size - 1))
-    r0, g0, b0 = COLOR_TOP_LEFT
-    r1, g1, b1 = COLOR_BOTTOM_RIGHT
-    for y in range(size):
-        for x in range(size):
-            t = (x + y) / denom
-            r = int(round(r0 + (r1 - r0) * t))
-            g = int(round(g0 + (g1 - g0) * t))
-            b = int(round(b0 + (b1 - b0) * t))
-            px[x, y] = (r, g, b, 255)
+def _transform(path: str, scale: float, center: float) -> str:
+    parts = []
+    for cmd, args in _parse(path):
+        coords = " ".join(
+            f"{(x - 54.0) * scale + center:.2f},{(y - 53.0) * scale + center:.2f}" for x, y in args
+        )
+        parts.append(f"{cmd}{coords}")
+    return " ".join(parts)
+
+
+def _rgb(hex_color: str) -> tuple[int, int, int]:
+    return tuple(int(hex_color[i : i + 2], 16) for i in (1, 3, 5))  # type: ignore[return-value]
+
+
+def render_master(size: int = 1024, oversample: int = 4) -> Image.Image:
+    """Render the full-bleed master artwork, cropped to Android's visible viewport."""
+    # Averaging a vertical and a horizontal ramp gives the diagonal gradient.
+    top, bottom = _rgb(COLOR_SEA_TOP), _rgb(COLOR_SEA_BOTTOM)
+    ramp = Image.linear_gradient("L").resize((size, size))
+    diag = Image.blend(ramp, ramp.transpose(Image.Transpose.ROTATE_90), 0.5)
+    img = Image.composite(
+        Image.new("RGB", (size, size), bottom), Image.new("RGB", (size, size), top), diag
+    ).convert("RGBA")
+
+    big = size * oversample
+    view = 76.0
+    offset = (108.0 - view) / 2
+    for path, color in (
+        (BODY_PATH, COLOR_BODY),
+        (BELLY_PATH, COLOR_WHITE),
+        (EYE_PATCH_PATH, COLOR_WHITE),
+    ):
+        mask = Image.new("L", (big, big), 0)
+        ImageDraw.Draw(mask).polygon(
+            [((x - offset) * big / view, (y - offset) * big / view) for x, y in _flatten(path)],
+            fill=255,
+        )
+        img.paste(
+            Image.new("RGBA", (size, size), (*_rgb(color), 255)),
+            (0, 0),
+            mask.resize((size, size), Image.Resampling.LANCZOS),
+        )
     return img
 
 
-def render_minimalist_master(size: int = 1024, oversample: int = 4) -> Image.Image:
-    """Render clean 2-color OrcaTalk emblem centered cleanly on full-bleed background."""
-    bg = _render_diagonal_gradient(size)
-
-    big = size * oversample
-    # Scale coordinates from 108dp adaptive space -> full canvas cleanly (matching 72dp visible viewport proportions)
-    # Using a 76-unit visible crop centered at (54, 54) makes legacy icons match adaptive launcher size 1:1.
-    def map_pt(u: float, v: float) -> tuple[float, float]:
-        s = big / 76.0
-        ox = (u - 16.0) * s
-        oy = (v - 16.0) * s
-        return (ox, oy)
-
-    # Outer white speech bubble mask (rounded rect + smooth bottom-left tail)
-    bubble_mask = Image.new("L", (big, big), 0)
-    bdraw = ImageDraw.Draw(bubble_mask)
-    x0, y0 = map_pt(26.0, 34.0)
-    x1, y1 = map_pt(82.0, 68.0)
-    rad = 8.0 * (big / 76.0)
-    bdraw.rounded_rectangle((x0, y0, x1, y1), radius=rad, fill=255)
-
-    # Smooth bottom-left tail
-    tail_poly = [
-        map_pt(36.0, 66.0),
-        map_pt(49.5, 67.2),
-        map_pt(37.6, 76.6),
-        map_pt(36.0, 75.5),
-    ]
-    bdraw.polygon(tail_poly, fill=255)
-
-    # Heart/peach cutout mask inside bubble (exact same curves as ic_launcher_foreground.xml)
-    heart_mask = Image.new("L", (big, big), 0)
-    hdraw = ImageDraw.Draw(heart_mask)
-    c_top = (54.0, 44.8)
-    c_left_mid = (44.3, 46.4)
-    c_bot = (54.0, 59.8)
-    c_right_mid = (63.7, 46.4)
-    heart_pts = (
-        _eval_cubic(c_top, (51.4, 41.6), (45.8, 42.3), c_left_mid)
-        + _eval_cubic(c_left_mid, (42.9, 50.3), (46.2, 55.2), c_bot)
-        + _eval_cubic(c_bot, (61.8, 55.2), (65.1, 50.3), c_right_mid)
-        + _eval_cubic(c_right_mid, (62.2, 42.3), (56.6, 41.6), c_top)
+def _rounded_mask(size: int, radius_ratio: float) -> Image.Image:
+    big = size * 4
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, big - 1, big - 1), radius=round(big * radius_ratio), fill=255
     )
-    hdraw.polygon([map_pt(px_u, py_v) for px_u, py_v in heart_pts], fill=255)
-
-    emblem_mask_big = ImageChops.subtract(bubble_mask, heart_mask)
-    emblem_mask = emblem_mask_big.resize((size, size), Image.Resampling.LANCZOS)
-
-    white_layer = Image.new("RGBA", (size, size), (255, 255, 255, 255))
-    out = bg.copy()
-    out.paste(white_layer, (0, 0), emblem_mask)
-    return out
-
-
-def _squircle_mask(size: int, radius_ratio: float = 0.225) -> Image.Image:
-    scale = 4
-    big = size * scale
-    mask = Image.new("L", (big, big), 0)
-    draw = ImageDraw.Draw(mask)
-    draw.rounded_rectangle((0, 0, big - 1, big - 1), radius=int(round(big * radius_ratio)), fill=255)
     return mask.resize((size, size), Image.Resampling.LANCZOS)
 
 
-def _circle_mask(size: int) -> Image.Image:
-    scale = 4
-    big = size * scale
-    mask = Image.new("L", (big, big), 0)
-    draw = ImageDraw.Draw(mask)
-    draw.ellipse((0, 0, big - 1, big - 1), fill=255)
-    return mask.resize((size, size), Image.Resampling.LANCZOS)
-
-
-def _apply_mask(src: Image.Image, mask: Image.Image) -> Image.Image:
-    resized = src.resize(mask.size, Image.Resampling.LANCZOS).convert("RGBA")
-    out = Image.new("RGBA", mask.size, (0, 0, 0, 0))
-    out.paste(resized, (0, 0), mask)
+def _masked(src: Image.Image, size: int, radius_ratio: float) -> Image.Image:
+    out = src.resize((size, size), Image.Resampling.LANCZOS)
+    out.putalpha(_rounded_mask(size, radius_ratio))
     return out
+
+
+def _save_ico(master: Image.Image, dest: Path, sizes: list[int]) -> None:
+    frames = [_masked(master, sz, 0.225) for sz in sizes]
+    frames[-1].save(dest, format="ICO", sizes=[(s, s) for s in sizes], append_images=frames[:-1])
+
+
+def _write(dest: Path, text: str) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _android_vector(paths: list[tuple[str, str]], *, dp: int, comment: str) -> str:
+    body = "\n".join(
+        "    <path\n"
+        f'        android:fillColor="#FF{color[1:]}"\n'
+        '        android:fillType="evenOdd"\n'
+        f'        android:pathData="{data}" />'
+        for data, color in paths
+    )
+    return (
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        f'    android:width="{dp}dp"\n    android:height="{dp}dp"\n'
+        f'    android:viewportWidth="{dp}"\n    android:viewportHeight="{dp}">\n'
+        f"    <!-- {comment} Generated by scripts/build_icons.py -->\n"
+        f"{body}\n</vector>\n"
+    )
+
+
+def write_vectors() -> None:
+    drawable = ANDROID_RES_DIR / "drawable"
+    _write(
+        FRONTEND_ICON_DIR / "icon.svg",
+        f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 16 76 76">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="{COLOR_SEA_TOP}"/>
+      <stop offset="1" stop-color="{COLOR_SEA_BOTTOM}"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="76" height="76" fill="url(#sea)"/>
+  <path fill="{COLOR_BODY}" d="{BODY_PATH}"/>
+  <path fill="{COLOR_WHITE}" d="{BELLY_PATH}"/>
+  <path fill="{COLOR_WHITE}" d="{EYE_PATCH_PATH}"/>
+</svg>
+""",
+    )
+    _write(
+        drawable / "ic_launcher_background.xml",
+        f"""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Generated by scripts/build_icons.py -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="92"
+                android:endY="92"
+                android:startX="16"
+                android:startY="16"
+                android:type="linear">
+                <item
+                    android:color="#FF{COLOR_SEA_TOP[1:]}"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF{COLOR_SEA_BOTTOM[1:]}"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
+""",
+    )
+    _write(
+        drawable / "ic_launcher_foreground.xml",
+        _android_vector(
+            [(BODY_PATH, COLOR_BODY), (BELLY_PATH, COLOR_WHITE), (EYE_PATCH_PATH, COLOR_WHITE)],
+            dp=108,
+            comment="Orca speech bubble.",
+        ),
+    )
+    mono = f"{BODY_PATH} {EYE_PATCH_PATH} {MONO_BELLY_PATH}"
+    _write(
+        drawable / "ic_launcher_monochrome.xml",
+        _android_vector([(mono, COLOR_WHITE)], dp=108, comment="Themed-icon silhouette."),
+    )
+    _write(
+        drawable / "ic_stat_orcatalk.xml",
+        _android_vector(
+            [(_transform(mono, 20.0 / 58.0, 12.0), COLOR_WHITE)],
+            dp=24,
+            comment="Status bar silhouette.",
+        ),
+    )
 
 
 def build_all_icons() -> None:
     ASSETS_ICON_DIR.mkdir(parents=True, exist_ok=True)
     FRONTEND_ICON_DIR.mkdir(parents=True, exist_ok=True)
+    write_vectors()
+    master = render_master()
 
-    master = render_minimalist_master(1024, oversample=4)
-    master.save(ASSETS_ICON_DIR / "orcatalk_icon_master.png", "PNG", optimize=True)
+    # PC / Windows desktop (rounded square)
+    _masked(master, 256, 0.225).save(ASSETS_ICON_DIR / "orcatalk_icon_256.png", "PNG", optimize=True)
+    _save_ico(master, ASSETS_ICON_DIR / "orcatalk.ico", [16, 24, 32, 48, 64, 128, 256])
 
-    # 1. PC / Windows Desktop icons (squircle without artificial outer rim)
-    pc_256 = _apply_mask(master, _squircle_mask(256))
-    pc_256.save(ASSETS_ICON_DIR / "orcatalk_icon_256.png", "PNG", optimize=True)
-
-    ico_sizes = [16, 24, 32, 48, 64, 128, 256]
-    ico_frames = [_apply_mask(master, _squircle_mask(sz)) for sz in ico_sizes]
-    ico_frames[-1].save(
-        ASSETS_ICON_DIR / "orcatalk.ico",
-        format="ICO",
-        sizes=[(sz, sz) for sz in ico_sizes],
-        append_images=ico_frames[:-1],
-    )
-
-    # 2. Android legacy mipmaps (100% full-bleed square & edge-to-edge circle; remove old raster foregrounds)
-    densities = {
-        "mdpi": 48,
-        "hdpi": 72,
-        "xhdpi": 96,
-        "xxhdpi": 144,
-        "xxxhdpi": 192,
-    }
-    for dpi, legacy_px in densities.items():
+    # Android legacy mipmaps
+    for dpi, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
         dpi_dir = ANDROID_RES_DIR / f"mipmap-{dpi}"
         dpi_dir.mkdir(parents=True, exist_ok=True)
+        master.resize((px, px), Image.Resampling.LANCZOS).save(
+            dpi_dir / "ic_launcher.png", "PNG", optimize=True
+        )
+        _masked(master, px, 0.5).save(dpi_dir / "ic_launcher_round.png", "PNG", optimize=True)
 
-        old_fg = dpi_dir / "ic_launcher_foreground.png"
-        if old_fg.exists():
-            old_fg.unlink()
-
-        full_bleed = master.resize((legacy_px, legacy_px), Image.Resampling.LANCZOS)
-        full_bleed.save(dpi_dir / "ic_launcher.png", "PNG", optimize=True)
-
-        rnd = _apply_mask(master, _circle_mask(legacy_px))
-        rnd.save(dpi_dir / "ic_launcher_round.png", "PNG", optimize=True)
-
-    # 3. PWA / Web icons (100% full-bleed maskable & squircle favicon)
-    pwa_192 = master.resize((192, 192), Image.Resampling.LANCZOS)
-    pwa_192.save(FRONTEND_ICON_DIR / "icon-192.png", "PNG", optimize=True)
-
-    pwa_512 = master.resize((512, 512), Image.Resampling.LANCZOS)
-    pwa_512.save(FRONTEND_ICON_DIR / "icon-512.png", "PNG", optimize=True)
-
-    apple_180 = master.resize((180, 180), Image.Resampling.LANCZOS)
-    apple_180.save(FRONTEND_ICON_DIR / "apple-touch-icon.png", "PNG", optimize=True)
-
-    fav_frames = [_apply_mask(master, _squircle_mask(sz)) for sz in (16, 32, 48)]
-    fav_frames[-1].save(
-        FRONTEND_ICON_DIR / "favicon.ico",
-        format="ICO",
-        sizes=[(16, 16), (32, 32), (48, 48)],
-        append_images=fav_frames[:-1],
-    )
-    print("Built all minimalist full-bleed PC, Android, and PWA icons cleanly.")
+    # Web / PWA (full bleed, maskable)
+    for name, px in (("icon-192.png", 192), ("icon-512.png", 512), ("apple-touch-icon.png", 180)):
+        master.resize((px, px), Image.Resampling.LANCZOS).save(
+            FRONTEND_ICON_DIR / name, "PNG", optimize=True
+        )
+    _save_ico(master, FRONTEND_ICON_DIR / "favicon.ico", [16, 32, 48])
+    print("Built all OrcaTalk icons.")
 
 
 if __name__ == "__main__":

@@ -3,9 +3,9 @@
 .env.*
 
 # Local runtime databases, logs, and user worlds
-data/
-worlds/
-user_data/
+/data/
+/worlds/
+/user_data/
 *.db
 *.db-wal
 *.db-shm
@@ -15,7 +15,7 @@ user_data/
 # Models & external binaries
 models/*.gguf
 *.gguf
-tools/
+/tools/
 
 # Local custom avatars (user-supplied or world packs)
 assets/avatars/

@@ -22,12 +22,12 @@ from PySide6.QtWidgets import (
 from pc_app.icons import make_icon, make_pixmap
 from pc_app.theme import (
     BORDER_SUBTLE,
-    MOMO_PINK,
-    MOMO_PINK_DARK,
-    MOMO_PINK_SOFT,
-    MOMO_ROSE_BADGE,
-    SENSEI_BLUE_END,
-    SENSEI_BLUE_START,
+    ACCENT,
+    ACCENT_DARK,
+    ACCENT_SOFT,
+    BADGE_RED,
+    USER_BUBBLE_END,
+    USER_BUBBLE_START,
     TEXT_MAIN,
     TEXT_MUTED,
     TEXT_STRONG,
@@ -133,7 +133,7 @@ class AvatarWidget(QLabel):
             return
 
         self.setPixmap(QPixmap())
-        color = character.get("avatar_color") or MOMO_PINK
+        color = character.get("avatar_color") or ACCENT
         text = character.get("avatar_text") or (character.get("name", "?")[:1])
         self.setText(text)
         font_px = max(12, int(self._size * 0.42))
@@ -186,11 +186,11 @@ class CharacterListItemWidget(QWidget):
         # Left active accent bar
         accent = QFrame()
         accent.setFixedSize(3, 38)
-        accent_color = MOMO_PINK_DARK if selected else "transparent"
+        accent_color = ACCENT_DARK if selected else "transparent"
         accent.setStyleSheet(f"background: {accent_color}; border: none; border-radius: 2px;")
         root.addWidget(accent, alignment=Qt.AlignmentFlag.AlignVCenter)
 
-        avatar = AvatarWidget(size=42, ring_color="#FBC5D0" if selected else "")
+        avatar = AvatarWidget(size=42, ring_color="#B3DCE3" if selected else "")
         avatar.set_character(character)
         root.addWidget(avatar, alignment=Qt.AlignmentFlag.AlignVCenter)
 
@@ -264,7 +264,7 @@ class CharacterListItemWidget(QWidget):
 
         prev_lbl = ElidedLabel(preview)
         prev_lbl.setFixedHeight(18)
-        prev_color = MOMO_PINK_DARK if is_typing else TEXT_SUB
+        prev_color = ACCENT_DARK if is_typing else TEXT_SUB
         prev_weight = "700" if is_typing else "400"
         prev_lbl.setStyleSheet(
             f"background: transparent; border: none; color: {prev_color}; font-size: 11.5px; font-weight: {prev_weight};"
@@ -279,7 +279,7 @@ class CharacterListItemWidget(QWidget):
             badge.setFixedHeight(19)
             badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             badge.setStyleSheet(
-                f"background: {MOMO_ROSE_BADGE}; color: #FFFFFF; border: none; border-radius: 9px; "
+                f"background: {BADGE_RED}; color: #FFFFFF; border: none; border-radius: 9px; "
                 "padding: 0px 6px; font-size: 10px; font-weight: 800;"
             )
             bot_row.addWidget(badge)
@@ -290,7 +290,7 @@ class CharacterListItemWidget(QWidget):
 
 
 class MessageBubbleRow(QWidget):
-    """Discrete LINE/OrcaTalk bubble row with crisp proportions and RAG/Copy actions."""
+    """Chat bubble row with crisp proportions and RAG/Copy actions."""
 
     save_to_rag_requested = Signal(dict)
     attachment_open_requested = Signal(dict)
@@ -324,7 +324,7 @@ class MessageBubbleRow(QWidget):
 
             self.read_label = QLabel("既読")
             self.read_label.setStyleSheet(
-                "background: transparent; border: none; color: #3B82F6; font-size: 10px; font-weight: 700;"
+                "background: transparent; border: none; color: #17748A; font-size: 10px; font-weight: 700;"
             )
             self.read_label.setVisible(bool(message.get("is_read")))
 
@@ -346,7 +346,7 @@ class MessageBubbleRow(QWidget):
                     "id": message.get("sender_character_id") or 0,
                     "name": message.get("sender_name"),
                     "avatar_text": message.get("sender_avatar_text") or message.get("sender_name", "?")[:1],
-                    "avatar_color": message.get("sender_avatar_color") or MOMO_PINK,
+                    "avatar_color": message.get("sender_avatar_color") or ACCENT,
                     "avatar_image": message.get("sender_avatar_image") or "",
                 }
 
@@ -399,8 +399,8 @@ class MessageBubbleRow(QWidget):
                     border-radius: 5px;
                 }}
                 QPushButton:hover {{
-                    color: {MOMO_PINK_DARK};
-                    background: {MOMO_PINK_SOFT};
+                    color: {ACCENT_DARK};
+                    background: {ACCENT_SOFT};
                 }}
                 """
             )
@@ -424,7 +424,7 @@ class MessageBubbleRow(QWidget):
         copy_act = menu.addAction(make_icon("copy", TEXT_MAIN, 14), "メッセージをコピー")
         rag_act = None
         if self.message.get("role") != "user":
-            rag_act = menu.addAction(make_icon("bookmark", MOMO_PINK_DARK, 14), "背景知識(RAG)に保存")
+            rag_act = menu.addAction(make_icon("bookmark", ACCENT_DARK, 14), "背景知識(RAG)に保存")
         chosen = menu.exec(self.mapToGlobal(pos))
         if chosen == copy_act:
             cb = QApplication.clipboard()
@@ -442,7 +442,7 @@ class MessageBubbleRow(QWidget):
             frame.setStyleSheet(
                 f"""
                 QFrame {{
-                    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {SENSEI_BLUE_START}, stop:1 {SENSEI_BLUE_END});
+                    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {USER_BUBBLE_START}, stop:1 {USER_BUBBLE_END});
                     border: none;
                     border-radius: 18px;
                     border-bottom-right-radius: 5px;
@@ -646,7 +646,7 @@ class TypingIndicatorRow(QWidget):
         )
         self.dots = QLabel("● ○ ○")
         self.dots.setStyleSheet(
-            f"border: none; background: transparent; color: {MOMO_PINK_DARK}; font-size: 12px; font-weight: 800;"
+            f"border: none; background: transparent; color: {ACCENT_DARK}; font-size: 12px; font-weight: 800;"
         )
         lay.addWidget(self.label)
         lay.addWidget(self.dots)

@@ -1,4 +1,4 @@
-package com.momotalk.app
+package com.orcatalk.app
 
 import android.Manifest
 import android.content.Intent
@@ -56,17 +56,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.momotalk.app.notify.NotificationHelper
-import com.momotalk.app.notify.NotificationState
-import com.momotalk.app.ui.ChatScreen
-import com.momotalk.app.ui.MomoViewModel
-import com.momotalk.app.ui.SettingsScreen
-import com.momotalk.app.ui.TalkListScreen
-import com.momotalk.app.ui.theme.LineBorder
-import com.momotalk.app.ui.theme.LineRedBadge
-import com.momotalk.app.ui.theme.LineTextMuted
-import com.momotalk.app.ui.theme.LineTextPrimary
-import com.momotalk.app.ui.theme.MomoTalkTheme
+import com.orcatalk.app.notify.NotificationHelper
+import com.orcatalk.app.notify.NotificationState
+import com.orcatalk.app.ui.ChatScreen
+import com.orcatalk.app.ui.OrcaViewModel
+import com.orcatalk.app.ui.SettingsScreen
+import com.orcatalk.app.ui.TalkListScreen
+import com.orcatalk.app.ui.theme.OrcaBorder
+import com.orcatalk.app.ui.theme.OrcaBadge
+import com.orcatalk.app.ui.theme.OrcaTextMuted
+import com.orcatalk.app.ui.theme.OrcaTextPrimary
+import com.orcatalk.app.ui.theme.OrcaTalkTheme
 
 private enum class HomeTab(val label: String) {
     TALK("トーク"),
@@ -74,7 +74,7 @@ private enum class HomeTab(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: MomoViewModel by viewModels()
+    private val viewModel: OrcaViewModel by viewModels()
 
     private val requestNotifPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         val raw = intent?.data?.toString()
-        if (!raw.isNullOrBlank() && raw.startsWith("momotalk://pair", ignoreCase = true)) {
+        if (!raw.isNullOrBlank() && raw.startsWith("orcatalk://pair", ignoreCase = true)) {
             viewModel.pairWithQrPayload(raw)
         }
         val cid = intent?.getIntExtra(NotificationHelper.EXTRA_CHARACTER_ID, -1) ?: -1
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MomoTalkTheme {
+            OrcaTalkTheme {
                 val state by viewModel.uiState.collectAsState()
                 val wsConnected by viewModel.wsConnected.collectAsState()
                 var currentHomeTab by remember { mutableStateOf(HomeTab.TALK) }
@@ -233,9 +233,9 @@ class MainActivity : ComponentActivity() {
 
                     else -> {
                         Scaffold(
-                            containerColor = Color(0xFF111111),
+                            containerColor = Color(0xFF0D151C),
                             bottomBar = {
-                                LineBottomBar(
+                                HomeBottomBar(
                                     selected = currentHomeTab,
                                     totalUnread = state.totalUnreadCount,
                                     onSelect = { tab ->
@@ -328,7 +328,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LineBottomBar(
+private fun HomeBottomBar(
     selected: HomeTab,
     totalUnread: Int,
     onSelect: (HomeTab) -> Unit,
@@ -336,10 +336,10 @@ private fun LineBottomBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF141416))
+            .background(Color(0xFF111B24))
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(color = LineBorder, thickness = 0.6.dp)
+        HorizontalDivider(color = OrcaBorder, thickness = 0.6.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -350,7 +350,7 @@ private fun LineBottomBar(
         ) {
             HomeTab.entries.forEach { tab ->
                 val isSelected = selected == tab
-                val tint = if (isSelected) LineTextPrimary else LineTextMuted
+                val tint = if (isSelected) OrcaTextPrimary else OrcaTextMuted
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -380,7 +380,7 @@ private fun LineBottomBar(
                                 modifier = Modifier
                                     .offset(x = 4.dp, y = (-2).dp)
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(LineRedBadge)
+                                    .background(OrcaBadge)
                                     .padding(horizontal = 5.dp, vertical = 1.dp),
                                 contentAlignment = Alignment.Center,
                             ) {

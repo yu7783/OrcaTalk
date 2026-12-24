@@ -1,4 +1,4 @@
-package com.momotalk.app.notify
+package com.orcatalk.app.notify
 
 import android.app.NotificationManager
 import android.app.Service
@@ -9,11 +9,11 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.momotalk.app.data.CharacterProfile
-import com.momotalk.app.data.ChatMessage
-import com.momotalk.app.data.Ipv4FirstDns
-import com.momotalk.app.data.MomoApiClient
-import com.momotalk.app.data.ServerPrefs
+import com.orcatalk.app.data.CharacterProfile
+import com.orcatalk.app.data.ChatMessage
+import com.orcatalk.app.data.Ipv4FirstDns
+import com.orcatalk.app.data.OrcaApiClient
+import com.orcatalk.app.data.ServerPrefs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,15 +34,15 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/** Keeps a persistent lightweight WebSocket to the PC hub for background LINE-style notifications. */
-class MomoSyncService : Service() {
+/** Keeps a persistent lightweight WebSocket to the PC hub for background messenger-style notifications. */
+class OrcaSyncService : Service() {
     companion object {
-        private const val ACTION_REFRESH = "com.momotalk.app.ACTION_REFRESH_SYNC"
+        private const val ACTION_REFRESH = "com.orcatalk.app.ACTION_REFRESH_SYNC"
 
         fun start(context: Context) {
             val prefs = ServerPrefs(context)
             if (!prefs.notificationsEnabled || !prefs.bgServiceEnabled) return
-            val intent = Intent(context, MomoSyncService::class.java).apply {
+            val intent = Intent(context, OrcaSyncService::class.java).apply {
                 action = ACTION_REFRESH
             }
             runCatching {
@@ -52,7 +52,7 @@ class MomoSyncService : Service() {
 
         fun stop(context: Context) {
             runCatching {
-                context.stopService(Intent(context, MomoSyncService::class.java))
+                context.stopService(Intent(context, OrcaSyncService::class.java))
             }
         }
     }
@@ -60,7 +60,7 @@ class MomoSyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var prefs: ServerPrefs
     private lateinit var notifier: NotificationHelper
-    private lateinit var apiClient: MomoApiClient
+    private lateinit var apiClient: OrcaApiClient
 
     private val wsClient = OkHttpClient.Builder()
         .connectionPool(ConnectionPool(2, 25, TimeUnit.SECONDS))
@@ -81,7 +81,7 @@ class MomoSyncService : Service() {
         super.onCreate()
         prefs = ServerPrefs(this)
         notifier = NotificationHelper(this)
-        apiClient = MomoApiClient(prefs, scope, this)
+        apiClient = OrcaApiClient(prefs, scope, this)
         apiClient.registerNetworkMonitor {
             runCatching { wsClient.connectionPool.evictAll() }
             activeWs?.cancel()
@@ -247,7 +247,7 @@ class MomoSyncService : Service() {
                         val avatarCol = if (isGroup && msg.senderAvatarColor.isNotBlank()) {
                             msg.senderAvatarColor
                         } else {
-                            room?.avatarColor ?: "#FB90A5"
+                            room?.avatarColor ?: "#2391A6"
                         }
                         val avatarTxt = if (isGroup && msg.senderName.isNotBlank()) {
                             msg.senderName.take(1)

@@ -48,7 +48,7 @@ class CharacterPayload(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
     subtitle: str = ""
     avatar_text: str = ""
-    avatar_color: str = "#FB90A5"
+    avatar_color: str = "#2391A6"
     avatar_image: str = ""
     user_name: str = "あなた"
     persona: str = Field(..., min_length=1)
@@ -79,7 +79,7 @@ class CreateGroupPayload(BaseModel):
     subtitle: str = ""
     avatar_text: str = ""
     avatar_color: str = "#6366F1"
-    user_name: str = "先生"
+    user_name: str = "あなた"
     current_scenario: str = ""
     persona: str = ""
     member_ids: list[int] = Field(..., min_length=2)
@@ -201,10 +201,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
     async def lifespan(app: FastAPI):
         proactive_task = asyncio.create_task(engine.proactive_loop())
         tunnel_start_task: Optional[asyncio.Task[None]] = None
-        if (
-            os.environ.get("ORCATALK_DISABLE_DISCOVERY") != "1"
-            and os.environ.get("MOMOTALK_DISABLE_DISCOVERY") != "1"
-        ):
+        if os.environ.get("ORCATALK_DISABLE_DISCOVERY") != "1":
             await discovery_srv.start()
 
         async def _auto_start_tunnel() -> None:
@@ -220,10 +217,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
 
         init_cfg = db.get_settings()
         if (
-            (
-                os.environ.get("ORCATALK_AUTO_TUNNEL") == "1"
-                or os.environ.get("MOMOTALK_AUTO_TUNNEL") == "1"
-            )
+            os.environ.get("ORCATALK_AUTO_TUNNEL") == "1"
             and init_cfg.get("auto_start_tunnel", True)
             and remote_mgr.get_status(init_cfg)["cloudflared_available"]
         ):
@@ -554,7 +548,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 "name": p["character"]["name"],
                 "subtitle": p["character"].get("subtitle", ""),
                 "avatar_text": p["character"].get("avatar_text", ""),
-                "avatar_color": p["character"].get("avatar_color", "#FB90A5"),
+                "avatar_color": p["character"].get("avatar_color", "#2391A6"),
                 "group_tag": p["character"].get("group_tag", "友だち"),
                 "relationship_stage": p["character"].get("relationship_stage", ""),
             }

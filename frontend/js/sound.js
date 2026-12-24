@@ -2,7 +2,7 @@
  * Lightweight Web Audio synthesizer for OrcaTalk notification chimes
  * and optional Web Notification API alerts.
  */
-window.MomoSound = (() => {
+window.OrcaSound = (() => {
   let audioCtx = null;
   let enabled = localStorage.getItem("orcatalk_sound_enabled") !== "false";
 
