@@ -84,7 +84,7 @@ window.OrcaSettings = (() => {
       html += `<div style="margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <strong style="font-size:13px;">${esc(g.title)}</strong>
-          <button class="pill-btn btn-add-slot" data-group="${g.key}">＋ 時間帯追加</button>
+          <button class="btn-secondary btn-add-slot" data-group="${g.key}">＋ 時間帯追加</button>
         </div>
         <div id="slots-${g.key}">`;
 
@@ -294,7 +294,7 @@ window.OrcaSettings = (() => {
       <div style="margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <label style="font-size:12px;font-weight:700;color:var(--text-sub);">話し方サンプル会話（Few-shot / 改行で複数吹き出し表現）</label>
-          <button id="btn-add-example" class="pill-btn">＋ 例を追加</button>
+          <button id="btn-add-example" class="btn-secondary">＋ 例を追加</button>
         </div>
         <div id="char-examples">`;
 

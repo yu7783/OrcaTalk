@@ -11,6 +11,19 @@ import websockets
 from PySide6.QtCore import QThread, Signal
 
 
+def _error_detail(resp: httpx.Response) -> str:
+    """Extract the hub's readable error message from a failed response."""
+    try:
+        detail = resp.json().get("detail")
+    except (ValueError, AttributeError):
+        detail = None
+    if isinstance(detail, str) and detail:
+        return detail
+    if detail:
+        return "入力内容を確認してください。"
+    return f"HTTP {resp.status_code}"
+
+
 class OrcaRestClient:
     """Synchronous REST client for Talk(PC) endpoints."""
 
@@ -23,7 +36,10 @@ class OrcaRestClient:
 
     def _req(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         resp = self._client.request(method, path, **kwargs)
-        resp.raise_for_status()
+        if resp.is_error:
+            raise httpx.HTTPStatusError(
+                _error_detail(resp), request=resp.request, response=resp
+            )
         return resp.json()
 
     def bootstrap(self) -> dict[str, Any]:
@@ -201,9 +217,11 @@ class WebSocketWorker(QThread):
         self._running = True
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._out_queue: Optional[asyncio.Queue[str]] = None
+        self._connected = False
 
     def send_chat_message(self, character_id: int, text: str) -> bool:
-        if self._loop is None or self._out_queue is None:
+        """Queue a message; returns False when offline so the caller can use REST instead."""
+        if not self._connected or self._loop is None or self._out_queue is None:
             return False
         payload = json.dumps(
             {
@@ -255,13 +273,19 @@ class WebSocketWorker(QThread):
             try:
                 async with websockets.connect(self.ws_url, ping_interval=20, ping_timeout=20) as ws:
                     backoff = 1.0
+                    self._connected = True
                     self.connected_changed.emit(True)
 
                     async def sender() -> None:
                         assert self._out_queue is not None
                         while self._running:
                             msg = await self._out_queue.get()
-                            await ws.send(msg)
+                            try:
+                                await ws.send(msg)
+                            except Exception:
+                                # Deliver it after the reconnect rather than dropping it.
+                                self._out_queue.put_nowait(msg)
+                                raise
 
                     async def receiver() -> None:
                         async for raw in ws:
@@ -284,6 +308,7 @@ class WebSocketWorker(QThread):
             except Exception:
                 pass
             finally:
+                self._connected = False
                 self.connected_changed.emit(False)
 
             if self._running:

@@ -249,7 +249,7 @@ body {
 }
 
 .char-item.active .char-item-name {
-  color: #9f1239;
+  color: var(--accent-dark);
 }
 
 .char-group-pill {
@@ -978,6 +978,7 @@ body {
   flex-direction: column;
   gap: 4px;
   margin-bottom: 10px;
+  min-width: 0;
 }
 
 .form-field label {
@@ -989,6 +990,7 @@ body {
 .form-field input,
 .form-field select,
 .form-field textarea {
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 9px;
   padding: 8px 10px;
@@ -1177,6 +1179,24 @@ body {
 
   .slot-row {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .chat-header .icon-btn {
+    flex-shrink: 0;
+  }
+
+  .header-pill-btn > span {
+    display: none;
+  }
+
+  #message-input::placeholder {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .level-badge {
+    display: none;
   }
 }
 

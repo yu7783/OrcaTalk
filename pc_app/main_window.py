@@ -1401,14 +1401,13 @@ class OrcaMainWindow(QMainWindow):
         active_id = (self.state.get("active_character") or {}).get("id")
 
         if ev_type == "init_state":
-            if data.get("status"):
-                self.state["status"] = data["status"]
-                self._render_header_and_status()
+            self._apply_status(data.get("status"))
             if data.get("remote"):
                 self.state["remote"] = data["remote"]
                 self._render_remote_status()
             if data.get("debug_logs"):
                 self.state["debug_logs"] = data["debug_logs"]
+            self._resync_after_connect()
 
         elif ev_type == "remote_updated":
             if data.get("remote"):
@@ -1431,9 +1430,7 @@ class OrcaMainWindow(QMainWindow):
                     "sender_character_id": msg.get("sender_character_id"),
                     "sender_name": msg.get("sender_name", ""),
                 }
-                if cid == active_id:
-                    target_char["unread_count"] = 0
-                elif msg.get("role") == "assistant":
+                if msg.get("role") == "assistant":
                     target_char["unread_count"] = int(
                         data.get("unread_count", int(target_char.get("unread_count") or 0) + 1)
                     )
@@ -1468,11 +1465,7 @@ class OrcaMainWindow(QMainWindow):
                     msgs.append(msg)
                     self._insert_bubble(msg, self.state.get("active_character"), grouped)
                     self._scroll_to_bottom()
-                    if msg.get("role") == "assistant":
-                        try:
-                            self.rest.mark_character_seen(cid)
-                        except Exception:
-                            pass
+                self._mark_active_seen()
 
             if msg.get("role") == "assistant":
                 is_muted = bool((target_char or {}).get("is_muted", False))
@@ -1497,8 +1490,10 @@ class OrcaMainWindow(QMainWindow):
 
         elif ev_type == "characters_updated":
             try:
-                self.state["characters"] = self.rest.list_characters()["characters"]
-                self._render_characters()
+                chars = data.get("characters")
+                if not isinstance(chars, list):
+                    chars = self.rest.list_characters()["characters"]
+                self._apply_character_list(chars)
             except Exception:
                 pass
 
@@ -1539,20 +1534,11 @@ class OrcaMainWindow(QMainWindow):
 
         elif ev_type == "settings_updated":
             self.state["settings"] = data.get("settings") or self.state["settings"]
-            self.state["status"] = data.get("status") or self.state["status"]
-            self._render_header_and_status()
+            self._apply_status(data.get("status"))
 
         elif ev_type == "schedules_updated":
             self.state["schedules"] = data.get("schedules") or self.state["schedules"]
-            self.state["status"] = data.get("status") or self.state["status"]
-            self._render_header_and_status()
-
-        elif ev_type == "characters_updated":
-            if isinstance(data.get("characters"), list):
-                self.state["characters"] = data["characters"]
-                self._render_characters()
-            else:
-                self.bootstrap()
+            self._apply_status(data.get("status"))
 
         elif ev_type == "history_cleared":
             if data.get("character_id") == active_id:
@@ -1573,6 +1559,77 @@ class OrcaMainWindow(QMainWindow):
             if err_cid is None or int(err_cid) == active_id:
                 self.typing_row.stop()
             self._show_error_banner(str(data.get("message") or "").strip())
+
+    def _apply_status(self, status: Optional[dict[str, Any]]) -> None:
+        """Apply a live status event, which describes the hub's active character."""
+        if status:
+            active_id = (self.state.get("active_character") or {}).get("id")
+            if status.get("character_id") != active_id:
+                # Another device has a different chat open: take only the shared fields.
+                shared = {
+                    k: v
+                    for k, v in status.items()
+                    if k in ("schedule", "debug_fast_mode", "generation_queue")
+                    or k.startswith("boost_")
+                }
+                status = {**(self.state.get("status") or {}), **shared}
+            self.state["status"] = status
+        self._render_header_and_status()
+
+    def _apply_character_list(self, characters: list[dict[str, Any]]) -> None:
+        active_id = (self.state.get("active_character") or {}).get("id")
+        current = next((c for c in characters if c.get("id") == active_id), None)
+        if current is None:
+            self.bootstrap()  # the open character was deleted elsewhere
+            return
+        self.state["characters"] = characters
+        self.state["active_character"] = current
+        self._render_characters()
+        self._render_header_and_status()
+
+    def _resync_after_connect(self) -> None:
+        """Fetch what was missed while the WebSocket was down."""
+        try:
+            self._apply_character_list(self.rest.list_characters()["characters"])
+            cid = int(self.state["active_character"]["id"])
+            messages = self.rest.get_messages(cid)["messages"]
+        except Exception:
+            return
+
+        def signature(items: list[dict[str, Any]]) -> list[tuple[int, bool]]:
+            return [(int(m["id"]), bool(m.get("is_read"))) for m in items]
+
+        if signature(messages) != signature(self.state.get("messages") or []):
+            self.state["messages"] = messages
+            self._render_all_messages()
+        self._refresh_status_only()
+        self._mark_active_seen()
+
+    def _mark_active_seen(self) -> None:
+        """Mark the open chat as read, but only while the user can actually see it.
+
+        The hub tells the user's phone to dismiss its notification, so doing this from
+        the system tray would silently swallow messages.
+        """
+        if not self.isActiveWindow() or self.isMinimized():
+            return
+        active_id = (self.state.get("active_character") or {}).get("id")
+        summary = next(
+            (c for c in (self.state.get("characters") or []) if c.get("id") == active_id), None
+        )
+        if summary is None or not int(summary.get("unread_count") or 0):
+            return
+        summary["unread_count"] = 0
+        self._render_characters()
+        try:
+            self.rest.mark_character_seen(int(active_id))
+        except Exception:
+            pass
+
+    def changeEvent(self, event: Any) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and hasattr(self, "_llm_timer"):
+            self._mark_active_seen()
 
     def _show_error_banner(self, message: str) -> None:
         clean_msg = (message or "").strip() or "通信エラーが発生しました"
@@ -1596,7 +1653,11 @@ class OrcaMainWindow(QMainWindow):
         cid = int(c["id"])
         if self.ws_worker and self.ws_worker.send_chat_message(cid, text):
             return
-        self.rest.send_message(cid, text)
+        try:
+            self.rest.send_message(cid, text)
+        except Exception as exc:
+            self.input_edit.setPlainText(text)
+            self._show_error_banner(f"送信できませんでした: {exc}")
 
     def _on_character_clicked(self, item: QListWidgetItem) -> None:
         cid = int(item.data(Qt.ItemDataRole.UserRole))

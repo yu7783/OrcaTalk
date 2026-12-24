@@ -18,6 +18,7 @@ import httpx
 import uvicorn
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
+from backend.database import Database
 from backend.main import create_app
 from pc_app.llm_runner import EmbeddedLLMServer
 from pc_app.main_window import OrcaMainWindow
@@ -295,6 +296,78 @@ class PCAppSmokeTests(unittest.TestCase):
                 self.assertFalse(win.error_bar.isHidden())
                 self.assertIn("応答がタイムアウトしました", win.error_status_lbl.text())
                 self.assertTrue(win.typing_row.isHidden())
+                win.close()
+            finally:
+                server.should_exit = True
+                t.join(timeout=4.0)
+
+    def test_sync_seen_and_send_failure(self) -> None:
+        """Unread stays while hidden, missed messages arrive on reconnect, text is not lost."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "pc_sync.db"
+            sock = socket.socket()
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+            sock.close()
+            app = create_app(db_path=db_path)
+            db = Database(db_path)
+            server = uvicorn.Server(
+                uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
+            )
+            t = threading.Thread(target=server.run, daemon=True)
+            t.start()
+            try:
+                base_url = f"http://127.0.0.1:{port}"
+                for _ in range(60):
+                    try:
+                        if httpx.get(f"{base_url}/api/health", timeout=0.5).status_code == 200:
+                            break
+                    except Exception:
+                        time.sleep(0.05)
+                win = OrcaMainWindow(hub_url=base_url, ws_url="", start_ws=False)
+                active = win.state["active_character"]
+                cid = int(active["id"])
+
+                def unread() -> int:
+                    chars = win.rest.list_characters()["characters"]
+                    return next(c for c in chars if c["id"] == cid)["unread_count"]
+
+                def receive(text: str) -> None:
+                    msg = db.add_message(cid, "assistant", text)
+                    win._on_ws_event({"type": "message", "message": msg, "unread_count": 1})
+
+                with patch.object(win, "isActiveWindow", return_value=False):
+                    receive("トレイ常駐中")
+                self.assertEqual(unread(), 1)
+                with patch.object(win, "isActiveWindow", return_value=True):
+                    receive("表示中")
+                self.assertEqual(unread(), 0)
+
+                # Another device switches chats and a message arrives while the socket is down.
+                other = next(
+                    c for c in win.state["characters"] if c["id"] != cid and not c["is_group"]
+                )
+                win.rest.activate_character(other["id"])
+                db.add_message(cid, "assistant", "切断中の発言")
+                win._on_ws_event(
+                    {"type": "init_state", "status": win.rest.get_status(other["id"])["status"]}
+                )
+                self.assertEqual(win.state["active_character"]["id"], cid)
+                self.assertEqual(win.state["status"]["character_id"], cid)
+                self.assertEqual(win.state["messages"][-1]["content"], "切断中の発言")
+
+                win.input_edit.setPlainText("消えたら困る文章")
+                with patch.object(win.rest, "send_message", side_effect=httpx.ConnectError("down")):
+                    win.send_current_message()
+                self.assertEqual(win.input_edit.toPlainText(), "消えたら困る文章")
+                self.assertFalse(win.error_bar.isHidden())
+
+                with self.assertRaisesRegex(httpx.HTTPError, "Character not found"):
+                    win.rest.mark_character_seen(99999)
+
+                dlg = SettingsDialog(win.rest, win.state, parent=win)
+                self.assertEqual(dlg._prob_med.value(), 0.015)
+                self.assertEqual(dlg._prob_low.value(), 0.005)
                 win.close()
             finally:
                 server.should_exit = True

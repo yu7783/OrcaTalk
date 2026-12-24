@@ -164,15 +164,19 @@ class SettingsDialog(QDialog):
         self._pro_cooldown = QSpinBox()
         self._pro_cooldown.setRange(5, 720)
         self._prob_high = QDoubleSpinBox()
+        self._prob_high.setDecimals(3)
         self._prob_high.setRange(0.0, 1.0)
         self._prob_high.setSingleStep(0.01)
         self._prob_med = QDoubleSpinBox()
+        self._prob_med.setDecimals(3)
         self._prob_med.setRange(0.0, 1.0)
-        self._prob_med.setSingleStep(0.01)
+        self._prob_med.setSingleStep(0.005)
         self._prob_low = QDoubleSpinBox()
+        self._prob_low.setDecimals(3)
         self._prob_low.setRange(0.0, 1.0)
-        self._prob_low.setSingleStep(0.01)
+        self._prob_low.setSingleStep(0.005)
         self._prob_follow = QDoubleSpinBox()
+        self._prob_follow.setDecimals(3)
         self._prob_follow.setRange(0.0, 1.0)
         self._prob_follow.setSingleStep(0.01)
 
@@ -489,6 +493,10 @@ class SettingsDialog(QDialog):
             if u_clean and a_clean:
                 examples.append({"user": u_clean, "assistant": a_clean})
 
+        if not self._char_persona.toPlainText().strip():
+            QMessageBox.warning(self, "入力エラー", "人格・背景プロンプトは空にできません。")
+            return
+
         payload = {
             "name": self._char_name.text().strip() or c.get("name", ""),
             "subtitle": self._char_subtitle.text().strip(),
@@ -789,10 +797,10 @@ class SettingsDialog(QDialog):
         form.addRow("Base URL:", self._llm_url)
         form.addRow("API Key:", self._llm_key)
         form.addRow("モデル名 (空欄可):", self._llm_model)
-        form.addRow("temperature (既定 0.80):", self._llm_temp)
+        form.addRow("temperature (既定 0.85):", self._llm_temp)
         form.addRow("min_p (既定 0.05):", self._llm_minp)
         form.addRow("repeat_penalty (既定 1.05):", self._llm_rep)
-        form.addRow("presence_penalty (既定 0.15):", self._llm_pres)
+        form.addRow("presence_penalty (既定 0.35):", self._llm_pres)
         form.addRow("top_p (既定 0.95):", self._llm_topp)
         form.addRow("top_k (既定 64):", self._llm_topk)
         form.addRow("max_tokens:", self._llm_maxtok)

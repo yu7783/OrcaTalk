@@ -205,7 +205,7 @@ class CharacterListItemWidget(QWidget):
 
         name_lbl = ElidedLabel(str(character.get("name", "")))
         name_lbl.setFixedHeight(20)
-        name_color = "#9F1239" if selected else TEXT_STRONG
+        name_color = ACCENT_DARK if selected else TEXT_STRONG
         name_lbl.setStyleSheet(
             f"background: transparent; border: none; color: {name_color}; font-size: 13px; font-weight: 700;"
         )
