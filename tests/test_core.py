@@ -160,6 +160,46 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         typing_events = [e["status"] for e in ws.events if e["type"] == "typing"]
         self.assertEqual(typing_events, [True, False, True, False])
 
+    async def _timed_reply(self, delay_per_chunk: float, delay: float) -> list[tuple[float, dict]]:
+        """Run one two-bubble reply and return every event with its arrival time."""
+        events: list[tuple[float, dict]] = []
+
+        class TimedWS(DummyWSManager):
+            async def broadcast(self, event):
+                events.append((asyncio.get_running_loop().time(), event))
+                await super().broadcast(event)
+
+        engine = ChatEngine(
+            db=self.db,
+            llm_client=FakeLLMClient(
+                chunks=["いい", "です", "ね！\n", "また", "明日", "ね"],
+                delay_per_chunk=delay_per_chunk,
+            ),
+            ws_manager=TimedWS(),
+            typing_delay_fn=lambda _: delay,
+            inter_bubble_gap_fn=lambda: 0.1,
+        )
+        char = self.db.get_active_character()
+        with patch("backend.chat_engine.calculate_read_lag", return_value=(0.01, False)):
+            await engine.handle_user_message(char["id"], "またね")
+            await asyncio.wait_for(engine._pending_read_tasks[char["id"]], timeout=8.0)
+        return events
+
+    async def test_typing_time_counts_the_time_spent_writing(self) -> None:
+        with patch("backend.chat_engine._TYPING_INDICATOR_AFTER_SECONDS", 0.05):
+            events = await self._timed_reply(delay_per_chunk=0.3, delay=0.5)
+        bubbles = [t for t, e in events if e["type"] == "message" and e["message"]["role"] == "assistant"]
+        self.assertEqual(len(bubbles), 2)
+        # Three chunks (0.9 s) already cover the 0.6 s pause, so nothing is added on top
+        self.assertLess(bubbles[1] - bubbles[0], 1.1)
+        typing_on = [t for t, e in events if e["type"] == "typing" and e["status"] and t > bubbles[0]]
+        self.assertGreater(bubbles[1] - typing_on[0], 0.3)
+
+    async def test_fast_models_keep_the_natural_pause(self) -> None:
+        events = await self._timed_reply(delay_per_chunk=0.0, delay=0.5)
+        bubbles = [t for t, e in events if e["type"] == "message" and e["message"]["role"] == "assistant"]
+        self.assertGreaterEqual(bubbles[1] - bubbles[0], 0.55)
+
     async def test_hybrid_rag_retrieval(self) -> None:
         chars = self.db.list_characters()
         char = next(c for c in chars if c["name"] == "ハル")

@@ -150,6 +150,10 @@ _PLANNING_NOTE_RE = re.compile(
 )
 
 
+# How long a line may take to write before the typing indicator appears
+_TYPING_INDICATOR_AFTER_SECONDS = 0.5
+
+
 class _PlanningNotesSpilled(Exception):
     """The reply opened with planning notes, so nothing in it was meant for the user."""
 
@@ -1005,7 +1009,10 @@ class ChatEngine:
         queue_kind: str = "passive",
         notify_user_on_error: Optional[bool] = None,
     ) -> list[dict[str, Any]]:
-        queue: asyncio.Queue[Optional[str]] = asyncio.Queue()
+        # Each finished line carries the seconds the model spent writing it.
+        # A bare float marks when the model starts writing a line.
+        queue: asyncio.Queue[Optional[tuple[str, float] | float]] = asyncio.Queue()
+        line_started_at: Optional[float] = None
         delivered: list[dict[str, Any]] = []
         stream_error: Optional[str] = None
         interrupted = False
@@ -1034,7 +1041,10 @@ class ChatEngine:
 
         async def queue_line(raw_line: str) -> bool:
             """Queue one finished line for delivery. Returns False once the reply must end."""
-            nonlocal first_bubble_ms, lines_queued
+            nonlocal first_bubble_ms, lines_queued, line_started_at
+            now = time.perf_counter()
+            writing_seconds = now - line_started_at if line_started_at is not None else 0.0
+            line_started_at = None
             if _PLANNING_NOTE_RE.match(raw_line):
                 await self._log_debug(
                     "思考メモの混入を検出",
@@ -1048,11 +1058,11 @@ class ChatEngine:
                 if first_bubble_ms is None:
                     first_bubble_ms = round((time.perf_counter() - t_start) * 1000, 1)
                 lines_queued += 1
-                await queue.put(cleaned)
+                await queue.put((cleaned, writing_seconds))
             return True
 
         async def producer() -> None:
-            nonlocal stream_error, ttft_ms, interrupted
+            nonlocal stream_error, ttft_ms, interrupted, line_started_at
             ex_limit = 4 if members_list else 6
             static_fs = sum(
                 2
@@ -1122,6 +1132,9 @@ class ChatEngine:
                                     reply_open = await queue_line(line)
                                 if not reply_open:
                                     break
+                                if line_started_at is None and buffer.strip():
+                                    line_started_at = time.perf_counter()
+                                    await queue.put(line_started_at)
                             buffer += thought_filter.flush()
                             buffer = buffer.replace("\\n", "\n")
                             for line in buffer.split("\n"):
@@ -1233,11 +1246,31 @@ class ChatEngine:
             current_speaker: Optional[dict[str, Any]] = members_list[0] if members_list else None
             prev_bubble_text = ""
             prev_sender_id: Optional[int] = None
+            prev_sent_at = 0.0
+
+            async def show_typing_while_writing(started_at: float) -> None:
+                """Show the typing indicator if the line takes a while to be written."""
+                wait_until = max(started_at, prev_sent_at) + _TYPING_INDICATOR_AFTER_SECONDS
+                while queue.empty():
+                    if time.perf_counter() >= wait_until:
+                        self.typing_state[character_id] = True
+                        await self.ws_manager.broadcast(
+                            {"type": "typing", "character_id": character_id, "status": True}
+                        )
+                        return
+                    await asyncio.sleep(0.05)
+
             while True:
                 if interrupted or (interrupt_event is not None and interrupt_event.is_set()):
                     interrupted = True
                     break
-                raw_line = await queue.get()
+                item = await queue.get()
+                if isinstance(item, float):
+                    # In a group the speaker is unknown until the line is complete
+                    if not members_list:
+                        await show_typing_while_writing(item)
+                    continue
+                raw_line, writing_seconds = item if item is not None else (None, 0.0)
                 if raw_line is None or interrupted or (interrupt_event is not None and interrupt_event.is_set()):
                     if interrupt_event is not None and interrupt_event.is_set():
                         interrupted = True
@@ -1278,6 +1311,7 @@ class ChatEngine:
                 if not line:
                     continue
 
+                gap = 0.0
                 if bubble_idx > 0:
                     speaker_changed = (
                         sender_id is not None
@@ -1288,6 +1322,17 @@ class ChatEngine:
                         gap = self._gap_fn(prev_bubble_text, line, speaker_changed)
                     else:
                         gap = self._gap_fn()
+                typing_delay = self._typing_delay_fn(line)
+                if not members_list:
+                    # The time spent writing the line already passed as typing time, so slow
+                    # models are not delayed twice. Bubbles still stay at least a gap apart.
+                    remaining = max(0.0, gap + typing_delay - writing_seconds)
+                    if bubble_idx > 0:
+                        remaining = max(remaining, gap - (time.perf_counter() - prev_sent_at))
+                    typing_delay = min(typing_delay, remaining)
+                    gap = remaining - typing_delay
+
+                if gap > 0:
                     if await self._interruptible_sleep(gap, interrupt_event):
                         interrupted = True
                         break
@@ -1306,7 +1351,6 @@ class ChatEngine:
                     typing_ev["sender_name"] = sender_name
                 await self.ws_manager.broadcast(typing_ev)
 
-                typing_delay = self._typing_delay_fn(line)
                 if await self._interruptible_sleep(typing_delay, interrupt_event):
                     interrupted = True
                     break
@@ -1353,6 +1397,7 @@ class ChatEngine:
                 self.db.update_runtime_state(character_id, last_interaction_at=now_iso)
                 prev_bubble_text = line
                 prev_sender_id = sender_id
+                prev_sent_at = time.perf_counter()
                 bubble_idx += 1
 
         producer_task = asyncio.create_task(producer())
