@@ -64,6 +64,33 @@ def compute_thinking_budget(user_text: str, settings: dict[str, Any]) -> int:
     return int(round(min_b + (max_b - min_b) * ratio))
 
 
+def extract_user_input_hint(messages: list[dict[str, str]]) -> str:
+    """Return the last user text without the <context>/<reminder> suffix we append to it."""
+    for m in reversed(messages):
+        if m.get("role") == "user" and m.get("content"):
+            text = str(m["content"])
+            if text.startswith("<context>\n"):
+                return ""
+            return text.split("\n\n<context>\n", 1)[0]
+    return ""
+
+
+def is_micro_thinking_active(settings: dict[str, Any]) -> bool:
+    return bool(
+        not settings.get("llm_disable_thinking", False)
+        and settings.get("micro_thinking_enabled", True)
+    )
+
+
+def reserve_output_tokens(
+    messages: list[dict[str, str]], settings: dict[str, Any], max_tokens: int
+) -> int:
+    """Return the full output allowance (visible reply + thinking) for context budgeting."""
+    if not is_micro_thinking_active(settings):
+        return int(max_tokens)
+    return int(max_tokens) + compute_thinking_budget(extract_user_input_hint(messages), settings)
+
+
 class ContextSizeExceededError(RuntimeError):
     """Raised when llama-server rejects a request due to exceeding n_ctx."""
 
@@ -210,17 +237,21 @@ class LLMClient:
         return self.detected_n_ctx if self._detected_n_ctx_url == base_url else None
 
     async def check_ready(self, settings: dict[str, Any]) -> tuple[bool, str]:
-        """Lightweight /health readiness check before launching background LLM jobs."""
+        """Lightweight readiness check before launching background LLM jobs.
+
+        /health is a llama-server endpoint. Other OpenAI-compatible backends such as
+        Ollama answer 404 there, which still proves the server is up.
+        """
         base_url = self._normalize_base_url(settings.get("llm_base_url", ""))
         origin = base_url[:-3] if base_url.endswith("/v1") else base_url
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(1.5)) as client:
                 resp = await client.get(f"{origin}/health")
-                if resp.status_code == 200:
-                    return True, "ok"
                 if resp.status_code == 503:
                     return False, "loading"
-                return False, f"http_{resp.status_code}"
+                if resp.status_code >= 500:
+                    return False, f"http_{resp.status_code}"
+                return True, "ok"
         except Exception as exc:
             return False, format_llm_error(exc)
 
@@ -266,13 +297,8 @@ class LLMClient:
             payload["model"] = model
         if settings.get("llm_disable_thinking", False):
             payload["chat_template_kwargs"] = {"enable_thinking": False}
-        elif settings.get("micro_thinking_enabled", True):
-            hint = user_input_hint
-            if not hint:
-                for m in reversed(messages):
-                    if m.get("role") == "user" and m.get("content"):
-                        hint = str(m["content"])
-                        break
+        elif is_micro_thinking_active(settings):
+            hint = user_input_hint or extract_user_input_hint(messages)
             budget = compute_thinking_budget(hint, settings)
             payload["chat_template_kwargs"] = {
                 "enable_thinking": True,

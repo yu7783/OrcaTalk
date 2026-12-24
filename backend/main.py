@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import ipaddress
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Optional
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.gzip import GZipMiddleware
@@ -32,6 +33,7 @@ from backend.llm_client import LLMClient
 from backend.qr_gen import render_qr_png_bytes
 from backend.rag import retrieve_lore
 from backend.remote_access import RemoteAccessManager
+from backend.schedule import parse_hhmm_to_minutes
 from backend.social_network import register_world_social_data
 from backend.world_store import WorldStore
 
@@ -39,9 +41,12 @@ from backend.world_store import WorldStore
 # ------------------------------------------------------------------
 # Pydantic request schemas
 # ------------------------------------------------------------------
+MAX_MESSAGE_CHARS = 4000
+
+
 class SendMessageRequest(BaseModel):
     character_id: Optional[int] = None
-    text: str = Field(..., min_length=1, max_length=4000)
+    text: str = Field(..., min_length=1, max_length=MAX_MESSAGE_CHARS)
 
 
 class CharacterPayload(BaseModel):
@@ -138,11 +143,45 @@ class WorldInstallRequest(BaseModel):
     refresh: bool = False
 
 
+def _host_only(netloc: str) -> str:
+    """Return the lowercase host part of a ``host[:port]`` value (IPv6 brackets removed)."""
+    try:
+        return (urlsplit(f"//{netloc.strip()}").hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _is_untrusted_browser_context(headers: Any) -> bool:
+    """Detect requests a foreign web page made through the user's own browser.
+
+    Being on localhost is not proof of trust: any site can open ws://localhost:8000
+    (cross-origin) or resolve its own domain to 127.0.0.1 (DNS rebinding).
+    """
+    host_hdr = (headers.get("host") or "").strip()
+    host = _host_only(host_hdr)
+    if host:
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            # Rebinding needs a public DNS name; local machine names have no dot.
+            if "." in host and not host.endswith((".local", ".localhost")):
+                return True
+    origin = (headers.get("origin") or "").strip()
+    if not origin:
+        return False
+    try:
+        return urlsplit(origin).netloc.lower() != host_hdr.lower()
+    except ValueError:
+        return True
+
+
 def is_local_trusted_request(client_host: Optional[str], headers: Any) -> bool:
     """Return True only for direct localhost traffic (never proxied tunnel traffic)."""
     for hdr in ("cf-connecting-ip", "x-forwarded-for", "x-real-ip"):
         if headers.get(hdr):
             return False
+    if _is_untrusted_browser_context(headers):
+        return False
     return client_host in ("127.0.0.1", "::1", "localhost")
 
 
@@ -151,7 +190,7 @@ def is_private_lan_request(client_host: Optional[str], headers: Any) -> bool:
     for hdr in ("cf-connecting-ip", "x-forwarded-for", "x-real-ip"):
         if headers.get(hdr):
             return False
-    if not client_host:
+    if not client_host or _is_untrusted_browser_context(headers):
         return False
     if client_host == "localhost":
         return True
@@ -314,16 +353,41 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 }
             )
             while True:
-                data = await websocket.receive_json()
+                try:
+                    data = json.loads(await websocket.receive_text())
+                except ValueError:
+                    await websocket.send_json(
+                        {"type": "error", "message": "不正な形式のメッセージを受信しました。"}
+                    )
+                    continue
+                if not isinstance(data, dict):
+                    continue
                 msg_type = data.get("type")
                 if msg_type == "ping":
                     await websocket.send_json({"type": "pong"})
                 elif msg_type == "send_message":
-                    text = (data.get("text") or "").strip()
+                    text = str(data.get("text") or "").strip()
                     if not text:
                         continue
-                    cid = data.get("character_id") or db.get_active_character()["id"]
-                    await engine.handle_user_message(int(cid), text)
+                    if len(text) > MAX_MESSAGE_CHARS:
+                        await websocket.send_json(
+                            {
+                                "type": "error",
+                                "message": f"メッセージは{MAX_MESSAGE_CHARS}文字以内で送信してください。",
+                            }
+                        )
+                        continue
+                    raw_cid = data.get("character_id") or db.get_active_character()["id"]
+                    try:
+                        cid = int(raw_cid)
+                    except (TypeError, ValueError):
+                        cid = 0
+                    if not db.get_character(cid):
+                        await websocket.send_json(
+                            {"type": "error", "message": "送信先のキャラクターが見つかりません。"}
+                        )
+                        continue
+                    await engine.handle_user_message(cid, text)
         except WebSocketDisconnect:
             ws_manager.disconnect(websocket)
         except Exception:
@@ -367,6 +431,8 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         cid = req.character_id or db.get_active_character()["id"]
         if not db.get_character(cid):
             raise HTTPException(status_code=404, detail="Character not found")
+        if not req.text.strip():
+            raise HTTPException(status_code=422, detail="メッセージが空です。")
         msg = await engine.handle_user_message(cid, req.text)
         return {"message": msg}
 
@@ -455,6 +521,19 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
 
     @app.put("/api/schedules")
     async def put_schedules(payload: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+        for slots in payload.values():
+            for slot in slots:
+                try:
+                    start = parse_hhmm_to_minutes(str(slot.get("start") or ""))
+                    end = parse_hhmm_to_minutes(str(slot.get("end") or ""))
+                except ValueError as exc:
+                    raise HTTPException(
+                        status_code=400, detail="時刻は 05:00〜29:00 の HH:MM 形式で入力してください。"
+                    ) from exc
+                if start >= end:
+                    raise HTTPException(
+                        status_code=400, detail="終了時刻は開始時刻より後にしてください。"
+                    )
         updated = db.update_schedules(payload)
         status = engine.get_live_status()
         await ws_manager.broadcast(
@@ -497,7 +576,8 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
     async def update_character(
         character_id: int, req: CharacterPayload
     ) -> dict[str, Any]:
-        char = db.update_character(character_id, req.model_dump())
+        # Only touch fields the client actually sent; clients may omit ones they do not edit.
+        char = db.update_character(character_id, req.model_dump(exclude_unset=True))
         if not char:
             raise HTTPException(status_code=404, detail="Character not found")
         await ws_manager.broadcast({"type": "characters_updated", "character": char})
@@ -567,11 +647,19 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
     @app.delete("/api/characters/{character_id}")
     async def delete_character(character_id: int) -> dict[str, Any]:
         await engine.cancel_pending_tasks(character_id=character_id)
+        # Rows disappear through ON DELETE CASCADE, so remember the files beforehand.
+        stored_names = [
+            a["stored_name"] for a in db.list_attachments_for_character(character_id)
+        ]
         ok = db.delete_character(character_id)
         if not ok:
             raise HTTPException(
                 status_code=400, detail="Cannot delete the last remaining or missing character"
             )
+        for sn in stored_names:
+            engine.attachment_store.delete_file(sn)
+        if db.get_settings().get("boost_character_id") == character_id:
+            await engine.stop_boost()
         await ws_manager.broadcast({"type": "characters_updated"})
         return {"ok": True, "active_character": db.get_active_character()}
 

@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from backend.config import (
     DB_PATH,
-    DEFAULT_CHARACTER,
-    DEFAULT_LORE_ENTRIES,
     DEFAULT_SCHEDULE,
     DEFAULT_SETTINGS,
     PRESET_CHARACTERS,
@@ -26,6 +26,40 @@ def utc_or_local_iso(dt: Optional[datetime] = None) -> str:
     return target.replace(microsecond=0).isoformat()
 
 
+_SIGNED_SETTINGS = frozenset({"presence_penalty"})
+
+
+def _coerce_setting(key: str, value: Any) -> tuple[bool, Any]:
+    """Validate a settings value against its default's type. Returns (is_valid, value)."""
+    if key not in DEFAULT_SETTINGS:
+        return True, value
+    default = DEFAULT_SETTINGS[key]
+    if isinstance(default, bool):
+        if isinstance(value, bool):
+            return True, value
+        if value in (0, 1):
+            return True, bool(value)
+        text = str(value).strip().lower()
+        return text in ("true", "false"), text == "true"
+    if isinstance(default, (int, float)):
+        if isinstance(value, bool) or value is None:
+            return False, None
+        if not isinstance(value, (int, float)):
+            try:
+                value = float(str(value).strip())
+            except ValueError:
+                return False, None
+            if isinstance(default, int) and value.is_integer():
+                value = int(value)
+        if not math.isfinite(value) or (value < 0 and key not in _SIGNED_SETTINGS):
+            return False, None
+        return True, value
+    if isinstance(default, str):
+        return (True, "") if value is None else (isinstance(value, str), value)
+    # boost_character_id: an id or None
+    return value is None or (isinstance(value, int) and not isinstance(value, bool)), value
+
+
 class Database:
     """Thread-safe SQLite storage manager."""
 
@@ -35,12 +69,18 @@ class Database:
         self._lock = threading.RLock()
         self.init_db()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """Yield a connection that commits on success, rolls back on error and is always closed."""
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA foreign_keys=ON;")
-        return conn
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA foreign_keys=ON;")
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def init_db(self) -> None:
         with self._lock, self._connect() as conn:
@@ -412,8 +452,20 @@ class Database:
             return merged
 
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        clean: dict[str, Any] = {}
+        for key, raw in patch.items():
+            is_valid, value = _coerce_setting(key, raw)
+            if is_valid:
+                clean[key] = value
+        # The same interval is stored in two units; the loop reads seconds, some UIs edit minutes.
+        min_key, sec_key = "proactive_check_interval_minutes", "proactive_check_interval_seconds"
+        if min_key in clean and sec_key not in clean:
+            clean[sec_key] = max(10, round(float(clean[min_key]) * 60))
+        elif sec_key in clean and min_key not in clean:
+            clean[min_key] = round(float(clean[sec_key]) / 60, 3)
+
         with self._lock, self._connect() as conn:
-            for key, value in patch.items():
+            for key, value in clean.items():
                 conn.execute(
                     """
                     INSERT INTO settings (key, value_json) VALUES (?, ?)

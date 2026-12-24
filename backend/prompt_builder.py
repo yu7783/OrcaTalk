@@ -8,7 +8,8 @@ from typing import Any, Callable, Optional
 
 from backend.attachments import detect_attachment_intent
 from backend.config import DEFAULT_TOPIC_SEEDS
-from backend.rag import _cosine_counter, _normalize, extract_ngrams, retrieve_dual_rag, retrieve_lore
+from backend.llm_client import reserve_output_tokens
+from backend.rag import _cosine_counter, _normalize, extract_ngrams, retrieve_dual_rag
 from backend.schedule import ScheduleContext
 
 
@@ -1274,7 +1275,7 @@ async def build_chat_messages(
     openai_messages = fit_messages_to_context(
         openai_messages,
         n_ctx=eff_n_ctx,
-        max_tokens=eff_max_tokens,
+        max_tokens=reserve_output_tokens(openai_messages, settings, eff_max_tokens),
         is_group=is_group,
         static_fewshot_msgs=static_fewshot_msgs,
     )

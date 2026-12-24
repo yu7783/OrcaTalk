@@ -28,8 +28,12 @@ class PairingSession:
 class PairingManager:
     """Manages short-lived QR/PIN pairing sessions and persistent device tokens."""
 
+    # The PIN has only 10^6 values and /api/pair/claim is reachable through the tunnel.
+    MAX_FAILED_CLAIMS = 10
+
     def __init__(self, db: Database) -> None:
         self.db = db
+        self._failed_claims = 0
         self._sessions: dict[str, PairingSession] = {}
 
     def _prune_expired(self) -> None:
@@ -45,6 +49,7 @@ class PairingManager:
             if code not in self._sessions:
                 break
         secret = secrets.token_urlsafe(18)
+        self._failed_claims = 0
         now = time.monotonic()
         self._sessions[code] = PairingSession(
             code=code,
@@ -87,17 +92,25 @@ class PairingManager:
         secret: Optional[str] = None,
     ) -> dict[str, Any]:
         self._prune_expired()
+        # After too many wrong guesses only the QR code (which carries the secret) still works.
+        if secret is None and self._failed_claims >= self.MAX_FAILED_CLAIMS:
+            raise ValueError("試行回数上限を超えました。PCでコードを再発行してください。")
+
         clean_code = "".join(ch for ch in (code or "") if ch.isdigit())
         session = self._sessions.get(clean_code)
         if session is None:
+            self._failed_claims += 1
             raise ValueError("ペアリングコードが無効か期限切れです。")
 
         if session.attempts >= 5:
             self._sessions.pop(clean_code, None)
             raise ValueError("試行回数上限を超えました。PCでコードを再発行してください。")
 
-        if secret is not None and not secrets.compare_digest(session.secret, secret):
+        if secret is not None and not secrets.compare_digest(
+            session.secret.encode("utf-8"), secret.encode("utf-8")
+        ):
             session.attempts += 1
+            self._failed_claims += 1
             if session.attempts >= 5:
                 self._sessions.pop(clean_code, None)
             raise ValueError("ペアリングシークレットが一致しません。")

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any, Optional
 from unittest.mock import patch
 
 import httpx
@@ -18,6 +20,13 @@ from backend.database import Database
 from backend.main import create_app
 from backend.rag import retrieve_lore
 from backend.schedule import calculate_read_lag, evaluate_schedule, resolve_now
+
+# websockets >= 14 renamed extra_headers to additional_headers
+WS_HEADERS_KW = (
+    "extra_headers"
+    if "extra_headers" in inspect.signature(websockets.connect).parameters
+    else "additional_headers"
+)
 
 
 class DummyWSManager(ConnectionManager):
@@ -310,7 +319,7 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
     async def test_multi_character_unread_and_staggered_proactive(self) -> None:
         chars = self.db.list_characters()
         self.assertGreaterEqual(len(chars), 3)
-        c1, c2 = chars[0], chars[1]
+        c2 = chars[1]
 
         # Simulate assistant messages for c2 while c1 is active
         self.db.add_message(c2["id"], "assistant", "締切の確認です！", is_read=True, user_seen=False)
@@ -684,17 +693,17 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(Exception):
                 async with websockets.connect(
                     f"ws://127.0.0.1:{port}/ws",
-                    extra_headers={"X-Forwarded-For": "203.0.113.42"},
+                    **{WS_HEADERS_KW: {"X-Forwarded-For": "203.0.113.42"}},
                 ) as ws_bad:
                     await asyncio.wait_for(ws_bad.recv(), timeout=2.0)
 
             # Proxied WS with Bearer token connects cleanly
             async with websockets.connect(
                 f"ws://127.0.0.1:{port}/ws",
-                extra_headers={
+                **{WS_HEADERS_KW: {
                     "X-Forwarded-For": "203.0.113.42",
                     "Authorization": f"Bearer {tok}",
-                },
+                }},
             ) as ws_ok:
                 init_msg = json.loads(await asyncio.wait_for(ws_ok.recv(), timeout=2.0))
                 self.assertEqual(init_msg["type"], "init_state")
@@ -2818,7 +2827,7 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(loaded_lore_types["共有設定"], "data_rag")
 
         # 2. Verify WorldStore fetches local OrcaTalk-worlds manifest, searches, and installs into DB
-        worlds_repo = Path("c:/Users/nnyk0/programings/OrcaTalk-worlds")
+        worlds_repo = Path(__file__).resolve().parents[2] / "OrcaTalk-worlds"
         if (worlds_repo / "manifest.json").is_file():
             install_dst = Path(self._tmp_dir.name) / "installed_worlds"
             store = WorldStore(worlds_dir=install_dst)
