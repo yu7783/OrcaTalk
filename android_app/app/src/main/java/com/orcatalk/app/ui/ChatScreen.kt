@@ -1,4 +1,4 @@
-package com.momotalk.app.ui
+package com.orcatalk.app.ui
 
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import com.momotalk.app.data.AttachmentInfo
+import com.orcatalk.app.data.AttachmentInfo
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -80,20 +80,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.momotalk.app.data.CharacterProfile
-import com.momotalk.app.data.ChatMessage
-import com.momotalk.app.data.LoreEntry
-import com.momotalk.app.ui.theme.CharBubbleColor
-import com.momotalk.app.ui.theme.LineBg
-import com.momotalk.app.ui.theme.LineBorder
-import com.momotalk.app.ui.theme.LineGreen
-import com.momotalk.app.ui.theme.LineRedBadge
-import com.momotalk.app.ui.theme.LineSurface
-import com.momotalk.app.ui.theme.LineSurfaceElevated
-import com.momotalk.app.ui.theme.LineTextMuted
-import com.momotalk.app.ui.theme.LineTextPrimary
-import com.momotalk.app.ui.theme.LineTextSecondary
-import com.momotalk.app.ui.theme.MomoPink
+import com.orcatalk.app.data.CharacterProfile
+import com.orcatalk.app.data.ChatMessage
+import com.orcatalk.app.data.LoreEntry
+import com.orcatalk.app.ui.theme.CharBubbleColor
+import com.orcatalk.app.ui.theme.OrcaBg
+import com.orcatalk.app.ui.theme.OrcaBorder
+import com.orcatalk.app.ui.theme.OrcaAccent
+import com.orcatalk.app.ui.theme.OrcaBadge
+import com.orcatalk.app.ui.theme.OrcaSurface
+import com.orcatalk.app.ui.theme.OrcaSurfaceElevated
+import com.orcatalk.app.ui.theme.OrcaTextMuted
+import com.orcatalk.app.ui.theme.OrcaTextPrimary
+import com.orcatalk.app.ui.theme.OrcaTextSecondary
+import com.orcatalk.app.ui.theme.OrcaAvatarDefault
 
 @Composable
 fun CharacterAvatar(
@@ -111,8 +111,8 @@ fun CharacterAvatar(
     }
 
     val bgColor = remember(character?.avatarColor) {
-        runCatching { Color(android.graphics.Color.parseColor(character?.avatarColor ?: "#FB90A5")) }
-            .getOrElse { MomoPink }
+        runCatching { Color(android.graphics.Color.parseColor(character?.avatarColor ?: "#2391A6")) }
+            .getOrElse { OrcaAvatarDefault }
     }
 
     Box(
@@ -120,7 +120,7 @@ fun CharacterAvatar(
             .size(size)
             .clip(CircleShape)
             .background(bgColor)
-            .border(1.dp, LineBorder, CircleShape),
+            .border(1.dp, OrcaBorder, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (bmp != null) {
@@ -145,7 +145,7 @@ fun CharacterAvatar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
-    state: MomoUiState,
+    state: OrcaUiState,
     wsConnected: Boolean,
     onBack: () -> Unit,
     onRetryLoad: () -> Unit,
@@ -159,6 +159,10 @@ fun ChatScreen(
 ) {
     val listState = rememberLazyListState()
     var inputText by remember { mutableStateOf("") }
+    LaunchedEffect(state.failedDraft) {
+        // Give unsent text back instead of losing it.
+        state.failedDraft?.let { if (inputText.isBlank()) inputText = it }
+    }
     var ragTargetMsg by remember { mutableStateOf<ChatMessage?>(null) }
     var showBoostDialog by remember { mutableStateOf(false) }
 
@@ -171,20 +175,20 @@ fun ChatScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = LineBg,
+        containerColor = OrcaBg,
         topBar = {
             Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = LineSurface,
-                        titleContentColor = LineTextPrimary,
+                        containerColor = OrcaSurface,
+                        titleContentColor = OrcaTextPrimary,
                     ),
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "トーク一覧へ戻る",
-                                tint = LineTextPrimary,
+                                tint = OrcaTextPrimary,
                             )
                         }
                     },
@@ -198,7 +202,7 @@ fun ChatScreen(
                                         text = state.activeCharacter?.name ?: "OrcaTalk",
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 15.5.sp,
-                                        color = LineTextPrimary,
+                                        color = OrcaTextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -207,7 +211,7 @@ fun ChatScreen(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(if (wsConnected) LineGreen else LineRedBadge),
+                                            .background(if (wsConnected) OrcaAccent else OrcaBadge),
                                     )
                                 }
                                 Text(
@@ -219,7 +223,7 @@ fun ChatScreen(
                                         else -> state.activeCharacter?.subtitle?.ifBlank { "オンライン" } ?: ""
                                     },
                                     fontSize = 11.sp,
-                                    color = if (state.isTyping) LineGreen else LineTextSecondary,
+                                    color = if (state.isTyping) OrcaAccent else OrcaTextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -228,7 +232,7 @@ fun ChatScreen(
                     },
                     actions = {
                         Surface(
-                            color = if (state.status.boostActive) Color(0xFFEA580C) else LineSurfaceElevated,
+                            color = if (state.status.boostActive) Color(0xFFEA580C) else OrcaSurfaceElevated,
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier
                                 .clickable { showBoostDialog = true }
@@ -241,7 +245,7 @@ fun ChatScreen(
                             )
                         }
                         IconButton(onClick = { onOpenSettings(1) }, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.Settings, contentDescription = "設定", tint = LineTextPrimary)
+                            Icon(Icons.Default.Settings, contentDescription = "設定", tint = OrcaTextPrimary)
                         }
                     },
                 )
@@ -251,7 +255,7 @@ fun ChatScreen(
         },
         bottomBar = {
             Surface(
-                color = LineSurface,
+                color = OrcaSurface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -266,7 +270,7 @@ fun ChatScreen(
                     OutlinedTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
-                        placeholder = { Text("メッセージを入力...", color = LineTextMuted, fontSize = 14.sp) },
+                        placeholder = { Text("メッセージを入力...", color = OrcaTextMuted, fontSize = 14.sp) },
                         maxLines = 4,
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier.weight(1f),
@@ -280,7 +284,7 @@ fun ChatScreen(
                             }
                         },
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                        colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.size(46.dp),
                     ) {
@@ -298,7 +302,7 @@ fun ChatScreen(
             when {
                 state.chatLoading && state.messages.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = LineGreen, modifier = Modifier.size(32.dp))
+                        CircularProgressIndicator(color = OrcaAccent, modifier = Modifier.size(32.dp))
                     }
                 }
 
@@ -318,7 +322,7 @@ fun ChatScreen(
                         Spacer(Modifier.height(12.dp))
                         Button(
                             onClick = onRetryLoad,
-                            colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                            colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                         ) { Text("再読み込み", color = Color.White, fontWeight = FontWeight.Bold) }
                     }
                 }
@@ -327,7 +331,7 @@ fun ChatScreen(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             text = "メッセージを送って会話を始めましょう",
-                            color = LineTextMuted,
+                            color = OrcaTextMuted,
                             fontSize = 13.sp,
                         )
                     }
@@ -395,14 +399,14 @@ fun ChatScreen(
         val clipboard = LocalClipboardManager.current
         val bodyText = state.viewingAttachmentContent ?: ""
         AlertDialog(
-            containerColor = LineSurface,
+            containerColor = OrcaSurface,
             onDismissRequest = onCloseAttachment,
             title = {
                 Column {
-                    Text(att.filename, color = LineTextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(att.filename, color = OrcaTextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(
                         "${att.sizeBytes} bytes",
-                        color = LineTextSecondary,
+                        color = OrcaTextSecondary,
                         fontSize = 11.sp,
                     )
                 }
@@ -413,21 +417,21 @@ fun ChatScreen(
                         .fillMaxWidth()
                         .height(320.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(LineSurfaceElevated)
+                        .background(OrcaSurfaceElevated)
                         .padding(10.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     when {
                         state.viewingAttachmentLoading -> {
                             CircularProgressIndicator(
-                                color = LineGreen,
+                                color = OrcaAccent,
                                 modifier = Modifier.align(Alignment.Center),
                             )
                         }
                         state.viewingAttachmentError != null -> {
                             Text(
                                 text = "読み込みエラー: ${state.viewingAttachmentError}",
-                                color = LineRedBadge,
+                                color = OrcaBadge,
                                 fontSize = 13.sp,
                             )
                         }
@@ -435,7 +439,7 @@ fun ChatScreen(
                             SelectionContainer {
                                 Text(
                                     text = bodyText,
-                                    color = LineTextPrimary,
+                                    color = OrcaTextPrimary,
                                     fontSize = 12.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     lineHeight = 18.sp,
@@ -468,7 +472,7 @@ fun ChatScreen(
                         },
                     ) { Text("共有") }
                     Button(
-                        colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                        colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                         onClick = onCloseAttachment,
                     ) { Text("閉じる", color = Color.White) }
                 }
@@ -480,19 +484,19 @@ fun ChatScreen(
         var title by remember { mutableStateOf("${state.activeCharacter?.name ?: ""}との会話メモ") }
         var keywords by remember { mutableStateOf("") }
         AlertDialog(
-            containerColor = LineSurface,
+            containerColor = OrcaSurface,
             onDismissRequest = { ragTargetMsg = null },
-            title = { Text("背景知識(RAG)に記憶", color = LineTextPrimary) },
+            title = { Text("背景知識(RAG)に記憶", color = OrcaTextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("タイトル") })
                     OutlinedTextField(value = keywords, onValueChange = { keywords = it }, label = { Text("キーワード(カンマ区切り)") })
-                    Text(target.content, fontSize = 12.sp, color = LineTextSecondary, maxLines = 4)
+                    Text(target.content, fontSize = 12.sp, color = OrcaTextSecondary, maxLines = 4)
                 }
             },
             confirmButton = {
                 Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                    colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                     onClick = {
                         val cid = state.activeCharacter?.id ?: return@Button
                         onSaveLore(
@@ -521,13 +525,13 @@ fun ChatScreen(
 private fun DateDivider(dateStr: String) {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Surface(
-            color = LineSurfaceElevated,
+            color = OrcaSurfaceElevated,
             shape = RoundedCornerShape(999.dp),
             modifier = Modifier.padding(vertical = 6.dp),
         ) {
             Text(
                 text = dateStr,
-                color = LineTextSecondary,
+                color = OrcaTextSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
@@ -559,18 +563,18 @@ private fun MessageBubbleItem(
             ) {
                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 6.dp)) {
                     if (message.isRead) {
-                        Text("既読", color = LineGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("既読", color = OrcaAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text(hhmm, color = LineTextMuted, fontSize = 10.sp)
+                    Text(hhmm, color = OrcaTextMuted, fontSize = 10.sp)
                 }
                 Surface(
-                    color = LineGreen,
+                    color = OrcaAccent,
                     shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
                     modifier = Modifier.widthIn(max = 270.dp),
                 ) {
                     Text(
                         text = message.content,
-                        color = Color(0xFF0A140D),
+                        color = Color(0xFF08141A),
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
@@ -583,7 +587,7 @@ private fun MessageBubbleItem(
                     id = message.senderCharacterId ?: 0,
                     name = message.senderName,
                     avatarText = message.senderAvatarText.ifBlank { message.senderName.take(1) },
-                    avatarColor = message.senderAvatarColor.ifBlank { "#FB90A5" },
+                    avatarColor = message.senderAvatarColor.ifBlank { "#2391A6" },
                     avatarImage = message.senderAvatarImage,
                 )
             } else {
@@ -606,7 +610,7 @@ private fun MessageBubbleItem(
                             text = speakerChar?.name ?: "Character",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = LineTextSecondary,
+                            color = OrcaTextSecondary,
                             modifier = Modifier.padding(start = 2.dp, bottom = 3.dp),
                         )
                     }
@@ -652,7 +656,7 @@ private fun MessageBubbleItem(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = att.filename,
-                                                color = LineTextPrimary,
+                                                color = OrcaTextPrimary,
                                                 fontSize = 13.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
@@ -665,7 +669,7 @@ private fun MessageBubbleItem(
                                             }
                                             Text(
                                                 text = sizeLabel,
-                                                color = LineTextSecondary,
+                                                color = OrcaTextSecondary,
                                                 fontSize = 10.5.sp,
                                             )
                                         }
@@ -673,7 +677,7 @@ private fun MessageBubbleItem(
                                     if (att.summary.isNotBlank()) {
                                         Text(
                                             text = att.summary,
-                                            color = LineTextSecondary,
+                                            color = OrcaTextSecondary,
                                             fontSize = 12.sp,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
@@ -681,7 +685,7 @@ private fun MessageBubbleItem(
                                     }
                                     Text(
                                         text = "📄 タップして開く",
-                                        color = LineGreen,
+                                        color = OrcaAccent,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                     )
@@ -702,14 +706,14 @@ private fun MessageBubbleItem(
                             ) {
                                 Text(
                                     text = message.content,
-                                    color = LineTextPrimary,
+                                    color = OrcaTextPrimary,
                                     fontSize = 14.5.sp,
                                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
                                 )
                             }
                         }
                         Spacer(Modifier.width(6.dp))
-                        Text(hhmm, color = LineTextMuted, fontSize = 10.sp)
+                        Text(hhmm, color = OrcaTextMuted, fontSize = 10.sp)
                     }
                 }
             }
@@ -749,7 +753,7 @@ private fun TypingIndicatorBubble(character: CharacterProfile?, senderName: Stri
             ) {
                 Text(
                     text = if (senderName.isNotBlank()) "${senderName}が入力中" else "入力中",
-                    color = LineTextSecondary,
+                    color = OrcaTextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -759,7 +763,7 @@ private fun TypingIndicatorBubble(character: CharacterProfile?, senderName: Stri
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(if (active) LineGreen else LineGreen.copy(alpha = 0.3f)),
+                            .background(if (active) OrcaAccent else OrcaAccent.copy(alpha = 0.3f)),
                     )
                 }
             }

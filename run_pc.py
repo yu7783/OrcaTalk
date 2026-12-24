@@ -7,13 +7,15 @@ import atexit
 import ctypes
 import os
 import sys
+import traceback
 from pathlib import Path
 
+import httpx
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 from pc_app.llm_runner import EmbeddedLLMServer
-from pc_app.main_window import MomoMainWindow
+from pc_app.main_window import OrcaMainWindow
 from pc_app.server_runner import EmbeddedHubServer, get_lan_ips
 from pc_app.theme import apply_app_theme
 
@@ -40,6 +42,17 @@ def _ensure_stdio_for_pythonw() -> None:
         sys.stdout = log_file
     if sys.stderr is None:
         sys.stderr = log_file
+
+
+def _install_error_dialog() -> None:
+    """Show failed hub requests to the user; Qt slots would otherwise fail silently."""
+
+    def _hook(exc_type: type[BaseException], exc: BaseException, tb: object) -> None:
+        traceback.print_exception(exc_type, exc, tb)
+        if isinstance(exc, httpx.HTTPError) and QApplication.instance() is not None:
+            QMessageBox.warning(None, "OrcaTalk", f"処理に失敗しました。\n{exc}")
+
+    sys.excepthook = _hook
 
 
 def _notify_running_instance(show_window: bool) -> bool:
@@ -108,13 +121,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Android App IP: {ip} (Port: 8000)")
     print("=" * 60)
 
-    win = MomoMainWindow(
+    win = OrcaMainWindow(
         hub_url="http://127.0.0.1:8000",
         ws_url="ws://127.0.0.1:8000/ws",
         llm_runner=llm_runner,
         minimize_to_tray=True,
     )
     app.setWindowIcon(win._app_icon)
+    _install_error_dialog()
 
     def _on_ipc_connection() -> None:
         while ipc_server.hasPendingConnections():

@@ -18,8 +18,11 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _IMAGE_MIME = {
     ".png": "image/png",
@@ -42,10 +45,18 @@ def load_avatar_data_url(path: Path) -> str:
     return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
 
 
+def _safe_priority(value: Any, default: int) -> int:
+    try:
+        return min(10, max(1, int(value)))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 def _find_avatar_in_dir(folder: Path, explicit_rel: str = "") -> str:
     if explicit_rel:
         cand = folder / explicit_rel
-        if cand.is_file():
+        # Packs come from third parties: never follow a path out of the pack folder.
+        if cand.is_file() and cand.resolve().is_relative_to(folder.resolve()):
             return load_avatar_data_url(cand)
     for fname in _AVATAR_CANDIDATES:
         cand = folder / fname
@@ -90,7 +101,7 @@ def load_rag_dir(rag_dir: Path, rag_type: str = "data_rag") -> list[dict[str, An
                         "category": str(item.get("category") or ("世界設定" if rag_type == "data_rag" else "キャラクター設定")),
                         "keywords": str(item.get("keywords") or ""),
                         "content": content,
-                        "priority": int(item.get("priority", 6)),
+                        "priority": _safe_priority(item.get("priority"), 6),
                         "always_include": bool(item.get("always_include", False)),
                         "enabled": bool(item.get("enabled", True)),
                         "rag_type": str(item.get("rag_type") or rag_type),
@@ -137,7 +148,7 @@ def _merge_lore_lists(*lists: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "category": str(item.get("category") or "背景設定"),
                     "keywords": str(item.get("keywords") or ""),
                     "content": content,
-                    "priority": int(item.get("priority", 5)),
+                    "priority": _safe_priority(item.get("priority"), 5),
                     "always_include": bool(item.get("always_include", False)),
                     "enabled": bool(item.get("enabled", True)),
                     "rag_type": str(item.get("rag_type") or "character_rag"),
@@ -281,18 +292,27 @@ def scan_worlds_root(root_dir: Path) -> dict[str, Any]:
                 "path": wdir.relative_to(root_dir).as_posix(),
                 "description": str(wmeta.get("description") or ""),
                 "language": str(wmeta.get("language") or ""),
-                "tags": list(wmeta.get("tags") or []),
+                "tags": wmeta["tags"] if isinstance(wmeta.get("tags"), list) else [],
             }
         )
-        _merge_social(social, wmeta.get("social") or {})
-        _walk_world_subtree(
-            wdir,
-            world_name=wname,
-            world_meta=wmeta,
-            inherited_data_rag=[],
-            characters_out=characters,
-            groups_out=groups,
-        )
+        # One malformed pack must not stop the others (or the whole app) from loading.
+        w_chars: list[dict[str, Any]] = []
+        w_groups: list[dict[str, Any]] = []
+        try:
+            _merge_social(social, wmeta.get("social") or {})
+            _walk_world_subtree(
+                wdir,
+                world_name=wname,
+                world_meta=wmeta,
+                inherited_data_rag=[],
+                characters_out=w_chars,
+                groups_out=w_groups,
+            )
+        except (AttributeError, KeyError, OSError, TypeError, ValueError) as exc:
+            logger.warning("Skipping malformed world pack %s: %s", wdir, exc)
+            continue
+        characters.extend(w_chars)
+        groups.extend(w_groups)
 
     return {
         "worlds": worlds,

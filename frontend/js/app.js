@@ -57,7 +57,15 @@
       headers: { "Content-Type": "application/json" },
       ...options,
     });
-    if (!resp.ok) throw new Error(await resp.text());
+    if (!resp.ok) {
+      const body = await resp.text();
+      let detail = body;
+      try {
+        const parsed = JSON.parse(body).detail;
+        if (parsed) detail = typeof parsed === "string" ? parsed : "入力内容を確認してください";
+      } catch (_) {}
+      throw new Error(detail || `HTTP ${resp.status}`);
+    }
     return resp.json();
   }
 
@@ -70,7 +78,7 @@
       img.alt = char.name;
       el.appendChild(img);
     } else {
-      el.style.background = char.avatar_color || "#FB90A5";
+      el.style.background = char.avatar_color || "#2391a6";
       el.textContent = char.avatar_text || (char.name ? char.name[0] : "?");
     }
   }
@@ -180,7 +188,7 @@
       sub.className = "char-item-sub";
       sub.textContent = previewText.replace(/\n/g, " ");
       if (c.is_typing) {
-        sub.style.color = "var(--momo-pink-dark)";
+        sub.style.color = "var(--accent-dark)";
         sub.style.fontWeight = "700";
       }
       bottom.appendChild(sub);
@@ -292,7 +300,7 @@
           id: msg.sender_character_id || 0,
           name: msg.sender_name,
           avatar_text: msg.sender_avatar_text || msg.sender_name.slice(0, 1),
-          avatar_color: msg.sender_avatar_color || "#FB90A5",
+          avatar_color: msg.sender_avatar_color || "#2391a6",
           avatar_image: msg.sender_avatar_image || "",
         }
       : state.activeCharacter;
@@ -469,14 +477,39 @@
     state.messages.push(msg);
     dom.chatMessages.appendChild(createMessageRow(msg, prevMsg));
     scrollToBottom();
+  }
 
-    if (msg.role === "assistant") {
-      window.MomoSound.playMessageChime();
-      window.MomoSound.notifyBackground(
-        state.activeCharacter?.name || "OrcaTalk",
-        msg.content
-      );
+  function alertIncoming(msg, char) {
+    if (msg.role !== "assistant" || char?.is_muted) return;
+    window.OrcaSound.playMessageChime();
+    const body = msg.sender_name && char?.is_group ? `${msg.sender_name}: ${msg.content}` : msg.content;
+    window.OrcaSound.notifyBackground(char?.name || msg.sender_name || "OrcaTalk", body);
+  }
+
+  // Tell the hub (and thereby the user's other devices) that the open chat was read.
+  function markActiveSeen() {
+    const c = state.activeCharacter;
+    if (!c || document.hidden) return;
+    const summary = state.characters.find((x) => x.id === c.id);
+    if (!summary || !Number(summary.unread_count || 0)) return;
+    summary.unread_count = 0;
+    renderCharacterList();
+    api(`/api/characters/${c.id}/seen`, { method: "POST" }).catch(() => {});
+  }
+
+  // Live status events describe the hub's active character, which can differ from the
+  // chat open here. Take over only the shared fields in that case.
+  function applyStatus(st) {
+    if (!st) return;
+    if (st.character_id === state.activeCharacter?.id) {
+      state.status = st;
+      return;
     }
+    const shared = { ...(state.status || {}), schedule: st.schedule, debug_fast_mode: st.debug_fast_mode };
+    Object.keys(st)
+      .filter((k) => k.startsWith("boost_"))
+      .forEach((k) => { shared[k] = st[k]; });
+    state.status = shared;
   }
 
   function markReadInUI(messageIds) {
@@ -492,7 +525,7 @@
       }
     });
     if (changed) {
-      window.MomoSound.playReadTick();
+      window.OrcaSound.playReadTick();
     }
   }
 
@@ -545,12 +578,10 @@
       }
 
       if (data.type === "init_state") {
-        if (data.status) {
-          state.status = data.status;
-          renderStatusUI();
-          setTyping(Boolean(data.status.typing));
-        }
+        applyStatus(data.status);
+        renderStatusUI();
         if (data.debug_logs) state.debugLogs = data.debug_logs;
+        resync().catch(() => {});
       } else if (data.type === "message" && data.message) {
         const m = data.message;
         const target = state.characters.find((c) => c.id === m.character_id);
@@ -563,9 +594,7 @@
             sender_character_id: m.sender_character_id,
             sender_name: m.sender_name || "",
           };
-          if (m.character_id === state.activeCharacter?.id) {
-            target.unread_count = 0;
-          } else if (m.role === "assistant") {
+          if (m.role === "assistant") {
             target.unread_count = Number(data.unread_count ?? (Number(target.unread_count || 0) + 1));
           }
           state.characters.sort((a, b) => {
@@ -580,6 +609,8 @@
           renderCharacterList();
         }
         appendMessage(m);
+        alertIncoming(m, target);
+        if (m.character_id === state.activeCharacter?.id) markActiveSeen();
       } else if (data.type === "character_seen") {
         const target = state.characters.find((c) => c.id === data.character_id);
         if (target) {
@@ -596,11 +627,11 @@
         }
       } else if (data.type === "settings_updated") {
         state.settings = data.settings || state.settings;
-        state.status = data.status || state.status;
+        applyStatus(data.status);
         renderStatusUI();
       } else if (data.type === "schedules_updated") {
         state.schedules = data.schedules || state.schedules;
-        state.status = data.status || state.status;
+        applyStatus(data.status);
         renderStatusUI();
       } else if (data.type === "history_cleared") {
         if (data.character_id === state.activeCharacter?.id) {
@@ -616,14 +647,13 @@
           !dom.settingsModal.classList.contains("hidden") &&
           debugPanel.classList.contains("active")
         ) {
-          window.MomoSettings.renderDebugTab();
+          window.OrcaSettings.renderDebugTab();
         }
       } else if (data.type === "characters_updated") {
         if (Array.isArray(data.characters)) {
-          state.characters = data.characters;
-          renderCharacterList();
+          applyCharacterList(data.characters);
         } else {
-          refreshCharacters();
+          refreshCharacters().catch(() => {});
         }
       } else if (data.type === "error") {
         setTyping(false);
@@ -644,7 +674,7 @@
   // Actions
   // ------------------------------------------------------------------
   async function sendMessage() {
-    window.MomoSound.unlock();
+    window.OrcaSound.unlock();
     const text = dom.input.value.trim();
     if (!text || !state.activeCharacter) return;
 
@@ -660,14 +690,42 @@
         })
       );
     } else {
-      await api("/api/messages", {
-        method: "POST",
-        body: JSON.stringify({
-          character_id: state.activeCharacter.id,
-          text,
-        }),
-      });
+      try {
+        const res = await api("/api/messages", {
+          method: "POST",
+          body: JSON.stringify({
+            character_id: state.activeCharacter.id,
+            text,
+          }),
+        });
+        if (res.message) appendMessage(res.message);
+      } catch (err) {
+        // Give the text back instead of losing it.
+        if (!dom.input.value) dom.input.value = text;
+        showToast(`送信できませんでした: ${err.message}`);
+      }
     }
+  }
+
+  // Catch up on everything that happened while the WebSocket was down.
+  async function resync() {
+    await refreshCharacters();
+    const cid = state.activeCharacter?.id;
+    if (!cid) return;
+    const [msgRes, stRes] = await Promise.all([
+      api(`/api/messages?character_id=${cid}`),
+      api(`/api/schedule/status?character_id=${cid}`),
+    ]);
+    if (cid !== state.activeCharacter?.id) return;
+    const sig = (list) => list.map((m) => `${m.id}:${m.is_read ? 1 : 0}`).join();
+    if (sig(msgRes.messages) !== sig(state.messages)) {
+      state.messages = msgRes.messages;
+      renderAllMessages();
+    }
+    state.status = stRes.status;
+    renderStatusUI();
+    setTyping(Boolean(stRes.status?.typing));
+    markActiveSeen();
   }
 
   async function bootstrap() {
@@ -689,8 +747,19 @@
 
   async function refreshCharacters() {
     const res = await api("/api/characters");
-    state.characters = res.characters;
-    state.activeCharacter = res.active_character;
+    applyCharacterList(res.characters, res.active_character);
+  }
+
+  // The chat open in this window stays open even if another device switches characters.
+  function applyCharacterList(characters, serverActive = null) {
+    state.characters = characters;
+    const current = characters.find((c) => c.id === state.activeCharacter?.id);
+    if (current) {
+      state.activeCharacter = current;
+    } else {
+      const next = serverActive || characters[0];
+      if (next) activateCharacter(next.id).catch((err) => showToast(err.message));
+    }
     renderHeader();
     renderCharacterList();
   }
@@ -701,15 +770,21 @@
     state.lore = res.lore;
   }
 
+  let activateSeq = 0;
   async function activateCharacter(id) {
+    const seq = ++activateSeq;
     const res = await api(`/api/characters/${id}/activate`, { method: "POST" });
+    if (seq !== activateSeq) return; // a later click won
     state.activeCharacter = res.character;
     state.messages = res.messages;
     state.lore = res.lore;
     state.status = res.status;
+    const summary = state.characters.find((c) => c.id === id);
+    if (summary) summary.unread_count = 0;
     renderHeader();
     renderCharacterList();
     renderAllMessages();
+    setTyping(Boolean(res.status?.typing));
     closeMobileSidebar();
   }
 
@@ -753,7 +828,7 @@
   }
 
   function updateSoundIcon() {
-    if (window.MomoSound.isEnabled()) {
+    if (window.OrcaSound.isEnabled()) {
       dom.btnSoundToggle.innerHTML =
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
     } else {
@@ -766,6 +841,13 @@
   // Event Wiring
   // ------------------------------------------------------------------
   function bindEvents() {
+    // Most actions are fire-and-forget event handlers: surface their failures.
+    window.addEventListener("unhandledrejection", (e) => {
+      console.error(e.reason);
+      showToast(`エラー: ${e.reason?.message || "処理に失敗しました"}`);
+    });
+    document.addEventListener("visibilitychange", markActiveSeen);
+
     dom.charSearch?.addEventListener("input", () => {
       state.searchQuery = dom.charSearch.value || "";
       renderCharacterList();
@@ -808,7 +890,7 @@
     });
 
     dom.btnSoundToggle.addEventListener("click", () => {
-      const on = window.MomoSound.toggle();
+      const on = window.OrcaSound.toggle();
       updateSoundIcon();
       showToast(on ? "着信音 ON" : "着信音 OFF");
     });
@@ -821,12 +903,12 @@
     });
     document.getElementById("btn-open-debug-tab").addEventListener("click", () => {
       dom.settingsModal.classList.remove("hidden");
-      window.MomoSettings.switchTab("debug");
+      window.OrcaSettings.switchTab("debug");
     });
 
     document.getElementById("btn-settings-open").addEventListener("click", () => {
       dom.settingsModal.classList.remove("hidden");
-      window.MomoSettings.renderAll();
+      window.OrcaSettings.renderAll();
     });
     document.getElementById("btn-settings-close").addEventListener("click", () => {
       dom.settingsModal.classList.add("hidden");
@@ -866,7 +948,8 @@
   async function init() {
     updateSoundIcon();
     bindEvents();
-    window.MomoSettings.init(state, {
+    window.OrcaSettings.init(state, {
+      api,
       bootstrap,
       refreshCharacters,
       refreshLore,
@@ -878,8 +961,7 @@
     window.WorldStoreUI?.init({
       onInstalled: async (res) => {
         if (Array.isArray(res?.characters)) {
-          state.characters = res.characters;
-          renderCharacterList();
+          applyCharacterList(res.characters);
         } else {
           await refreshCharacters();
         }

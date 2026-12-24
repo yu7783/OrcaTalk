@@ -8,7 +8,8 @@ from typing import Any, Callable, Optional
 
 from backend.attachments import detect_attachment_intent
 from backend.config import DEFAULT_TOPIC_SEEDS
-from backend.rag import _cosine_counter, _normalize, extract_ngrams, retrieve_dual_rag, retrieve_lore
+from backend.llm_client import reserve_output_tokens
+from backend.rag import _cosine_counter, _normalize, extract_ngrams, retrieve_dual_rag
 from backend.schedule import ScheduleContext
 
 
@@ -23,7 +24,7 @@ OPEN_TOPIC_ANGLES = [
     "いま目の前の天気・気温・空模様や季節感について思ったこと",
     "今日のご飯・飲み物・おやつ・カフェメニューなど食の話題",
     "最近ハマっていること・見つけた面白い動画や本・音楽などの趣味話",
-    "いまいる場所や身のまわりでさっき起きたちょっとした小さな一コマ",
+    "身の回りや作業場でさっき起きたちょっとした小さな一コマ",
     "相手に聞いてみたい気軽な二択や素朴な好みについての質問",
     "最近の小さな失敗談・うっかり話や、ちょっと嬉しかった出来事",
     "次の休みや今週末にやってみたいこと・気になっているお出かけ先",
@@ -34,20 +35,20 @@ OPEN_TOPIC_ANGLES = [
     "もし〇〇だったらどうするか、というたわいない想像や雑談",
     "最近よく聴いている曲や、ふと思い出した昔の小さな思い出",
     "疲れた時のリフレッシュ方法や、お互いにおすすめしたい気分転換",
-    "身近な人たちの間で最近ちょっとした話題になっている噂や微笑ましいニュース",
+    "身近なところで最近ちょっとした話題になっている噂や微笑ましいニュース",
     "今のうちに相手と軽く相談・おしゃべりしておきたい何気ない思いつき",
 ]
 
 GROUP_OPEN_TOPIC_ANGLES = [
     "おやつ・差し入れ・食事の好みや買い出しをめぐる楽しい相談",
     "メンバーのちょっとした癖や最近のうっかりハプニングいじり",
-    "このあとや次の休みの日にみんなで何をしたいか決める作戦会議",
+    "用事のあとや次の休みの日にみんなで何をしたいか決める作戦会議",
     "たわいない二択（「どっち派？」など）をめぐるメンバー同士のミニ討論",
-    "いつもの場所で見つけた小さな発見や物の配置をめぐるやり取り",
+    "いつもの集まり場所で見つけた小さな発見や物の配置をめぐるやり取り",
     "その時間帯の眠気や疲れ・天気に対する各メンバーらしい反応",
     "最近のちょっとした成功やハマっていることの共有とリアクション",
     "それぞれが最近気になっている流行やおすすめアイテムの紹介",
-    "普段の作業や役割のちょっとした分担・お礼の掛け合い",
+    "普段の作業や担当のちょっとした分担・お礼の掛け合い",
     "ふと思いついた無茶ぶりや「もしも話」から広がるわいわい雑談",
 ]
 
@@ -887,7 +888,7 @@ async def build_chat_messages(
     else:
         sections.append(
             "【返信スタイル（必須）】\n"
-            "LINEのような短いチャットとして返信すること。吹き出しを分けたい箇所で改行を入れること（「\\n」という文字そのものではなく実際の改行で区切ること）。1吹き出しは1〜2文以内に収めること。\n"
+            "メッセンジャーアプリのような短いチャットとして返信すること。吹き出しを分けたい箇所で改行を入れること（「\\n」という文字そのものではなく実際の改行で区切ること）。1吹き出しは1〜2文以内に収めること。\n"
             "自然な会話のテンポ（1〜3吹き出し程度）を心がけ、ト書きや地の文（*〜* や（行動描写））は使わず台詞だけを送ること。"
         )
 
@@ -1189,7 +1190,7 @@ async def build_chat_messages(
             else ""
         )
         context_lines.append(
-            f"メンバー同士の自律会話指示: 今は{user_name}が発言していない間に、グループ内のメンバー同士で自然に会話・掛け合いを楽しんでいる場面。"
+            f"メンバー同士の自律会話指示: 今は{user_name}が発言していない間に、グループ内のメンバーたち同士で自然に会話・掛け合いを楽しんでいる場面。"
             f"{user_name}への挨拶や呼びかけは基本的に不要（最後に軽く一言振る程度まで）。"
             f"メンバー同士で名前を呼び合い、ツッコミ・同意・ボケ・相談だけで計4〜6吹き出しをテンポよく展開すること。{boost_note}"
         )
@@ -1274,7 +1275,7 @@ async def build_chat_messages(
     openai_messages = fit_messages_to_context(
         openai_messages,
         n_ctx=eff_n_ctx,
-        max_tokens=eff_max_tokens,
+        max_tokens=reserve_output_tokens(openai_messages, settings, eff_max_tokens),
         is_group=is_group,
         static_fewshot_msgs=static_fewshot_msgs,
     )

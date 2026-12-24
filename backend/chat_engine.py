@@ -34,6 +34,7 @@ from backend.llm_client import (
     LLMClient,
     format_llm_error,
     is_retryable_pre_token_error,
+    reserve_output_tokens,
 )
 from backend.prompt_builder import (
     build_attachment_messages,
@@ -137,6 +138,7 @@ class _ThoughtFilter:
         return rest
 
 
+_BOLD_ASTERISK_RE = re.compile(r"\*\*([^*\n]+)\*\*")
 _NARRATION_ASTERISK_RE = re.compile(r"(?:\*[^*\n]{1,60}\*|＊[^＊\n]{1,60}＊)")
 _PURE_PAREN_LINE_RE = re.compile(r"^(?:（[^（）]{1,60}）|\([^()]{1,60}\))$")
 _LEADING_PAREN_STAGE_RE = re.compile(r"^(?:（[^（）\n、。！？]{1,16}）|\([^()\n,.!?]{1,16}\))\s*")
@@ -160,6 +162,8 @@ def _sanitize_bubble(line: str, *, keep_file_directive: bool = False) -> str:
         text = strip_leaked_file_tags(text)
     if not text or _PURE_PAREN_LINE_RE.match(text):
         return ""
+    # **emphasis** is dialogue; only *single asterisks* mark narration.
+    text = _BOLD_ASTERISK_RE.sub(r"\1", text)
     text = _NARRATION_ASTERISK_RE.sub("", text).strip()
     text = _LEADING_PAREN_STAGE_RE.sub("", text).strip()
     if not text or _PURE_PAREN_LINE_RE.match(text):
@@ -203,7 +207,10 @@ def _parse_group_speaker_line(
     speaker_token = (match.group(1) or match.group(2) or "").strip()
     norm_tok = re.sub(r"[\s　・]+", "", speaker_token).lower()
     norm_user = re.sub(r"[\s　・]+", "", user_name or "あなた").lower()
-    if norm_tok in {norm_user, "あなた", "ユーザー", "user"}:
+    is_member_name = any(
+        re.sub(r"[\s　・]+", "", m["name"]).lower() == norm_tok for m in members
+    )
+    if not is_member_name and norm_tok in {norm_user, "あなた", "ユーザー", "user"}:
         return default_member, ""
 
     dialogue = _sanitize_bubble(
@@ -423,7 +430,7 @@ class ChatEngine:
     ) -> dict[str, Any]:
         raw_until = (settings.get("boost_until") or "").strip()
         target_cid = settings.get("boost_character_id")
-        interval_min = max(0.5, float(settings.get("boost_interval_minutes", 3.0)))
+        interval_min = max(0.33, float(settings.get("boost_interval_minutes", 3.0)))
         if not raw_until:
             return {
                 "active": False,
@@ -464,11 +471,9 @@ class ChatEngine:
         settings = self.db.get_settings()
         schedules = self.db.get_schedules()
         char = (
-            self.db.get_character(character_id)
-            if character_id is not None
-            else self.db.get_active_character()
-        )
-        cid = char["id"] if char else 1
+            self.db.get_character(character_id) if character_id is not None else None
+        ) or self.db.get_active_character()
+        cid = char["id"]
         now_sched = resolve_now(settings.get("debug_time_override", ""))
         sched_ctx = evaluate_schedule(now_sched, schedules)
         state = self.db.get_runtime_state(cid)
@@ -478,7 +483,11 @@ class ChatEngine:
             bc = self.db.get_character(boost["character_id"])
             boost_char_name = bc["name"] if bc else ""
 
-        cooldown_min = float(settings.get("proactive_cooldown_minutes", 75))
+        cooldown_min = (
+            float(settings.get("group_proactive_cooldown_minutes", 20))
+            if char.get("is_group")
+            else float(settings.get("proactive_cooldown_minutes", 75))
+        )
         cooldown_remaining_min = 0.0
         if state.get("last_interaction_at"):
             try:
@@ -620,6 +629,11 @@ class ChatEngine:
             "scheduled_at": now_iso,
         }
 
+        # Register the task before the first await so a second message arriving meanwhile
+        # joins this batch instead of starting a duplicate reply.
+        self._pending_read_tasks[character_id] = asyncio.create_task(
+            self._delayed_read_and_reply(character_id, delay, was_delayed)
+        )
         await self._log_debug(
             "既読タイマー開始",
             {
@@ -630,11 +644,6 @@ class ChatEngine:
                 "debug_fast_mode": bool(settings.get("debug_fast_mode", False)),
             },
         )
-
-        task = asyncio.create_task(
-            self._delayed_read_and_reply(character_id, delay, was_delayed)
-        )
-        self._pending_read_tasks[character_id] = task
         return msg
 
     async def _delayed_read_and_reply(
@@ -1143,7 +1152,11 @@ class ChatEngine:
                             current_messages = fit_messages_to_context(
                                 current_messages,
                                 n_ctx=target_ctx,
-                                max_tokens=int(settings.get("max_tokens", 256)),
+                                max_tokens=reserve_output_tokens(
+                                    current_messages,
+                                    settings,
+                                    int(settings.get("max_tokens", 256)),
+                                ),
                                 is_group=bool(members_list),
                                 static_fewshot_msgs=static_fs,
                                 token_scale=scale,
@@ -1517,7 +1530,9 @@ class ChatEngine:
                 att_messages = fit_messages_to_context(
                     att_messages,
                     n_ctx=eff_att_ctx,
-                    max_tokens=int(att_settings["max_tokens"]),
+                    max_tokens=reserve_output_tokens(
+                        att_messages, att_settings, int(att_settings["max_tokens"])
+                    ),
                 )
 
                 for att_attempt in range(2):
@@ -1552,7 +1567,9 @@ class ChatEngine:
                         att_messages = fit_messages_to_context(
                             att_messages,
                             n_ctx=target_att_ctx,
-                            max_tokens=int(att_settings["max_tokens"]),
+                            max_tokens=reserve_output_tokens(
+                        att_messages, att_settings, int(att_settings["max_tokens"])
+                    ),
                             token_scale=att_scale,
                         )
 

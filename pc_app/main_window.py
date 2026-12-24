@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pc_app.api_client import MomoRestClient, WebSocketWorker
+from pc_app.api_client import OrcaRestClient, WebSocketWorker
 from pc_app.autostart import is_autostart_enabled, set_autostart_enabled
 from pc_app.icons import make_icon
 from pc_app.pairing_dialog import PairingDialog
@@ -51,11 +51,11 @@ from pc_app.theme import (
     CHAT_CANVAS,
     DIALOG_COMMON_QSS,
     MENU_QSS,
-    MOMO_PINK,
-    MOMO_PINK_BORDER,
-    MOMO_PINK_DARK,
-    MOMO_PINK_HOVER,
-    MOMO_PINK_SOFT,
+    ACCENT,
+    ACCENT_BORDER,
+    ACCENT_DARK,
+    ACCENT_HOVER,
+    ACCENT_SOFT,
     SIDEBAR_BG,
     SLIM_SCROLLBAR_QSS,
     SURFACE_MUTED,
@@ -91,12 +91,12 @@ def _create_tray_icon() -> QIcon:
     pix.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(QColor(MOMO_PINK))
+    painter.setBrush(QColor(ACCENT))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawRoundedRect(4, 4, 56, 56, 16, 16)
     painter.setBrush(QColor("#FFFFFF"))
     painter.drawRoundedRect(14, 16, 36, 26, 8, 8)
-    painter.setBrush(QColor(MOMO_PINK))
+    painter.setBrush(QColor(ACCENT))
     painter.drawEllipse(20, 26, 5, 5)
     painter.drawEllipse(29, 26, 5, 5)
     painter.drawEllipse(38, 26, 5, 5)
@@ -140,7 +140,7 @@ class ChatComposerEdit(QPlainTextEdit):
                 color: {TEXT_MAIN};
             }}
             QPlainTextEdit:focus {{
-                border: 1.5px solid {MOMO_PINK};
+                border: 1.5px solid {ACCENT};
                 background: #FFFFFF;
             }}
             """
@@ -171,7 +171,7 @@ class ChatComposerEdit(QPlainTextEdit):
         super().keyPressEvent(event)
 
 
-class MomoMainWindow(QMainWindow):
+class OrcaMainWindow(QMainWindow):
     """Native PC OrcaTalk application window."""
 
     _llm_status_signal = Signal(dict)
@@ -186,7 +186,7 @@ class MomoMainWindow(QMainWindow):
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
-        self.rest = MomoRestClient(hub_url)
+        self.rest = OrcaRestClient(hub_url)
         self._llm_runner = llm_runner
         self._llm_poll_busy = False
         self._minimize_to_tray = minimize_to_tray
@@ -273,7 +273,7 @@ class MomoMainWindow(QMainWindow):
         brand_bar.setObjectName("brandBar")
         brand_bar.setFixedHeight(60)
         brand_bar.setStyleSheet(
-            f"#brandBar {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {MOMO_PINK}, stop:1 {MOMO_PINK_DARK}); border: none; }}"
+            f"#brandBar {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT}, stop:1 {ACCENT_DARK}); border: none; }}"
         )
         brand_lay = QHBoxLayout(brand_bar)
         brand_lay.setContentsMargins(14, 0, 12, 0)
@@ -364,7 +364,7 @@ class MomoMainWindow(QMainWindow):
                 color: {TEXT_MAIN};
             }}
             QLineEdit:focus {{
-                border: 1.5px solid {MOMO_PINK};
+                border: 1.5px solid {ACCENT};
                 background: #FFFFFF;
             }}
             """
@@ -392,9 +392,9 @@ class MomoMainWindow(QMainWindow):
                 color: {TEXT_MAIN};
             }}
             QPushButton:checked {{
-                background: {MOMO_PINK_SOFT};
-                color: {MOMO_PINK_DARK};
-                border: 1px solid {MOMO_PINK_BORDER};
+                background: {ACCENT_SOFT};
+                color: {ACCENT_DARK};
+                border: 1px solid {ACCENT_BORDER};
             }}
         """
         for key, label in (
@@ -436,8 +436,8 @@ class MomoMainWindow(QMainWindow):
                 border: 1px solid transparent;
             }}
             QListWidget::item:selected {{
-                background: {MOMO_PINK_SOFT};
-                border: 1px solid {MOMO_PINK_BORDER};
+                background: {ACCENT_SOFT};
+                border: 1px solid {ACCENT_BORDER};
             }}
             QListWidget::item:hover:!selected {{
                 background: {SURFACE_MUTED};
@@ -483,7 +483,7 @@ class MomoMainWindow(QMainWindow):
         self.remote_status_btn.clicked.connect(self._open_pairing_dialog)
 
         pair_btn = QPushButton("スマホ接続・QRコード")
-        pair_btn.setIcon(make_icon("phone", MOMO_PINK_DARK, 15))
+        pair_btn.setIcon(make_icon("phone", ACCENT_DARK, 15))
         pair_btn.setIconSize(QSize(15, 15))
         pair_btn.setMinimumHeight(32)
         pair_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -491,9 +491,9 @@ class MomoMainWindow(QMainWindow):
         pair_btn.setStyleSheet(
             f"""
             QPushButton {{
-                background: {MOMO_PINK_SOFT};
-                color: {MOMO_PINK_DARK};
-                border: 1px solid {MOMO_PINK_BORDER};
+                background: {ACCENT_SOFT};
+                color: {ACCENT_DARK};
+                border: 1px solid {ACCENT_BORDER};
                 border-radius: 9px;
                 padding: 5px 10px;
                 font-size: 12px;
@@ -501,7 +501,7 @@ class MomoMainWindow(QMainWindow):
             }}
             QPushButton:hover {{
                 background: #FFE4EA;
-                border-color: {MOMO_PINK};
+                border-color: {ACCENT};
             }}
             """
         )
@@ -526,7 +526,7 @@ class MomoMainWindow(QMainWindow):
         header.setObjectName("chatHeader")
         header.setFixedHeight(60)
         header.setStyleSheet(
-            f"#chatHeader {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {MOMO_PINK}, stop:1 {MOMO_PINK_DARK}); border: none; }}"
+            f"#chatHeader {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT}, stop:1 {ACCENT_DARK}); border: none; }}"
         )
         h_lay = QHBoxLayout(header)
         h_lay.setContentsMargins(16, 0, 14, 0)
@@ -785,7 +785,7 @@ class MomoMainWindow(QMainWindow):
         self.btn_scroll_latest.setStyleSheet(
             f"""
             QPushButton {{
-                background: {MOMO_PINK_DARK};
+                background: {ACCENT_DARK};
                 color: #FFFFFF;
                 border: none;
                 border-radius: 15px;
@@ -794,7 +794,7 @@ class MomoMainWindow(QMainWindow):
                 font-weight: 800;
             }}
             QPushButton:hover {{
-                background: {MOMO_PINK_HOVER};
+                background: {ACCENT_HOVER};
             }}
             """
         )
@@ -825,7 +825,7 @@ class MomoMainWindow(QMainWindow):
         send_btn.setStyleSheet(
             f"""
             QPushButton {{
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {MOMO_PINK}, stop:1 {MOMO_PINK_DARK});
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {ACCENT}, stop:1 {ACCENT_DARK});
                 color: #FFFFFF;
                 border: none;
                 border-radius: 21px;
@@ -834,10 +834,10 @@ class MomoMainWindow(QMainWindow):
                 font-size: 13.5px;
             }}
             QPushButton:hover {{
-                background: {MOMO_PINK_HOVER};
+                background: {ACCENT_HOVER};
             }}
             QPushButton:pressed {{
-                background: #DC4B69;
+                background: #125E70;
             }}
             """
         )
@@ -954,7 +954,7 @@ class MomoMainWindow(QMainWindow):
     def _open_add_menu(self) -> None:
         menu = QMenu(self)
         act_store = menu.addAction(make_icon("star", "#2563EB", 14), "🌐 ワールド＆キャラを追加 (Store)")
-        act_preset = menu.addAction(make_icon("star", MOMO_PINK_DARK, 14), "プリセットキャラを追加")
+        act_preset = menu.addAction(make_icon("star", ACCENT_DARK, 14), "プリセットキャラを追加")
         act_group = menu.addAction(make_icon("users", "#4F46E5", 14), "グループチャットを作成")
         act_custom = menu.addAction(make_icon("plus", TEXT_MAIN, 14), "オリジナルキャラを作成")
         pos = self.btn_add_menu.mapToGlobal(QPoint(0, self.btn_add_menu.height() + 4))
@@ -1186,7 +1186,7 @@ class MomoMainWindow(QMainWindow):
         lay.setSpacing(8)
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        av = AvatarWidget(size=60, ring_color=MOMO_PINK_BORDER)
+        av = AvatarWidget(size=60, ring_color=ACCENT_BORDER)
         av.set_character(char)
         lay.addWidget(av, alignment=Qt.AlignmentFlag.AlignCenter)
 
@@ -1208,7 +1208,7 @@ class MomoMainWindow(QMainWindow):
         hint = QLabel("メッセージを送って会話を始めましょう")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hint.setStyleSheet(
-            f"border: none; background: {MOMO_PINK_SOFT}; color: {MOMO_PINK_DARK}; "
+            f"border: none; background: {ACCENT_SOFT}; color: {ACCENT_DARK}; "
             "border-radius: 10px; padding: 6px 12px; margin-top: 6px; font-size: 11.5px; font-weight: 700;"
         )
         lay.addWidget(hint)
@@ -1401,14 +1401,13 @@ class MomoMainWindow(QMainWindow):
         active_id = (self.state.get("active_character") or {}).get("id")
 
         if ev_type == "init_state":
-            if data.get("status"):
-                self.state["status"] = data["status"]
-                self._render_header_and_status()
+            self._apply_status(data.get("status"))
             if data.get("remote"):
                 self.state["remote"] = data["remote"]
                 self._render_remote_status()
             if data.get("debug_logs"):
                 self.state["debug_logs"] = data["debug_logs"]
+            self._resync_after_connect()
 
         elif ev_type == "remote_updated":
             if data.get("remote"):
@@ -1431,9 +1430,7 @@ class MomoMainWindow(QMainWindow):
                     "sender_character_id": msg.get("sender_character_id"),
                     "sender_name": msg.get("sender_name", ""),
                 }
-                if cid == active_id:
-                    target_char["unread_count"] = 0
-                elif msg.get("role") == "assistant":
+                if msg.get("role") == "assistant":
                     target_char["unread_count"] = int(
                         data.get("unread_count", int(target_char.get("unread_count") or 0) + 1)
                     )
@@ -1468,11 +1465,7 @@ class MomoMainWindow(QMainWindow):
                     msgs.append(msg)
                     self._insert_bubble(msg, self.state.get("active_character"), grouped)
                     self._scroll_to_bottom()
-                    if msg.get("role") == "assistant":
-                        try:
-                            self.rest.mark_character_seen(cid)
-                        except Exception:
-                            pass
+                self._mark_active_seen()
 
             if msg.get("role") == "assistant":
                 is_muted = bool((target_char or {}).get("is_muted", False))
@@ -1497,8 +1490,10 @@ class MomoMainWindow(QMainWindow):
 
         elif ev_type == "characters_updated":
             try:
-                self.state["characters"] = self.rest.list_characters()["characters"]
-                self._render_characters()
+                chars = data.get("characters")
+                if not isinstance(chars, list):
+                    chars = self.rest.list_characters()["characters"]
+                self._apply_character_list(chars)
             except Exception:
                 pass
 
@@ -1539,20 +1534,11 @@ class MomoMainWindow(QMainWindow):
 
         elif ev_type == "settings_updated":
             self.state["settings"] = data.get("settings") or self.state["settings"]
-            self.state["status"] = data.get("status") or self.state["status"]
-            self._render_header_and_status()
+            self._apply_status(data.get("status"))
 
         elif ev_type == "schedules_updated":
             self.state["schedules"] = data.get("schedules") or self.state["schedules"]
-            self.state["status"] = data.get("status") or self.state["status"]
-            self._render_header_and_status()
-
-        elif ev_type == "characters_updated":
-            if isinstance(data.get("characters"), list):
-                self.state["characters"] = data["characters"]
-                self._render_characters()
-            else:
-                self.bootstrap()
+            self._apply_status(data.get("status"))
 
         elif ev_type == "history_cleared":
             if data.get("character_id") == active_id:
@@ -1573,6 +1559,77 @@ class MomoMainWindow(QMainWindow):
             if err_cid is None or int(err_cid) == active_id:
                 self.typing_row.stop()
             self._show_error_banner(str(data.get("message") or "").strip())
+
+    def _apply_status(self, status: Optional[dict[str, Any]]) -> None:
+        """Apply a live status event, which describes the hub's active character."""
+        if status:
+            active_id = (self.state.get("active_character") or {}).get("id")
+            if status.get("character_id") != active_id:
+                # Another device has a different chat open: take only the shared fields.
+                shared = {
+                    k: v
+                    for k, v in status.items()
+                    if k in ("schedule", "debug_fast_mode", "generation_queue")
+                    or k.startswith("boost_")
+                }
+                status = {**(self.state.get("status") or {}), **shared}
+            self.state["status"] = status
+        self._render_header_and_status()
+
+    def _apply_character_list(self, characters: list[dict[str, Any]]) -> None:
+        active_id = (self.state.get("active_character") or {}).get("id")
+        current = next((c for c in characters if c.get("id") == active_id), None)
+        if current is None:
+            self.bootstrap()  # the open character was deleted elsewhere
+            return
+        self.state["characters"] = characters
+        self.state["active_character"] = current
+        self._render_characters()
+        self._render_header_and_status()
+
+    def _resync_after_connect(self) -> None:
+        """Fetch what was missed while the WebSocket was down."""
+        try:
+            self._apply_character_list(self.rest.list_characters()["characters"])
+            cid = int(self.state["active_character"]["id"])
+            messages = self.rest.get_messages(cid)["messages"]
+        except Exception:
+            return
+
+        def signature(items: list[dict[str, Any]]) -> list[tuple[int, bool]]:
+            return [(int(m["id"]), bool(m.get("is_read"))) for m in items]
+
+        if signature(messages) != signature(self.state.get("messages") or []):
+            self.state["messages"] = messages
+            self._render_all_messages()
+        self._refresh_status_only()
+        self._mark_active_seen()
+
+    def _mark_active_seen(self) -> None:
+        """Mark the open chat as read, but only while the user can actually see it.
+
+        The hub tells the user's phone to dismiss its notification, so doing this from
+        the system tray would silently swallow messages.
+        """
+        if not self.isActiveWindow() or self.isMinimized():
+            return
+        active_id = (self.state.get("active_character") or {}).get("id")
+        summary = next(
+            (c for c in (self.state.get("characters") or []) if c.get("id") == active_id), None
+        )
+        if summary is None or not int(summary.get("unread_count") or 0):
+            return
+        summary["unread_count"] = 0
+        self._render_characters()
+        try:
+            self.rest.mark_character_seen(int(active_id))
+        except Exception:
+            pass
+
+    def changeEvent(self, event: Any) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and hasattr(self, "_llm_timer"):
+            self._mark_active_seen()
 
     def _show_error_banner(self, message: str) -> None:
         clean_msg = (message or "").strip() or "通信エラーが発生しました"
@@ -1596,7 +1653,11 @@ class MomoMainWindow(QMainWindow):
         cid = int(c["id"])
         if self.ws_worker and self.ws_worker.send_chat_message(cid, text):
             return
-        self.rest.send_message(cid, text)
+        try:
+            self.rest.send_message(cid, text)
+        except Exception as exc:
+            self.input_edit.setPlainText(text)
+            self._show_error_banner(f"送信できませんでした: {exc}")
 
     def _on_character_clicked(self, item: QListWidgetItem) -> None:
         cid = int(item.data(Qt.ItemDataRole.UserRole))
@@ -1652,9 +1713,9 @@ class MomoMainWindow(QMainWindow):
         form.setSpacing(8)
 
         name_ed = QLineEdit()
-        name_ed.setPlaceholderText("例: いつものメンバー / 週末の作戦会議")
+        name_ed.setPlaceholderText("例: 週末キャンプ会議 / カフェ夜番チーム")
         scen_ed = QLineEdit()
-        scen_ed.setPlaceholderText("例: 仕事終わりの雑談グループ")
+        scen_ed.setPlaceholderText("例: 仕事終わりのグループチャット")
         form.addRow("グループ名:", name_ed)
         form.addRow("シチュエーション:", scen_ed)
         lay.addLayout(form)

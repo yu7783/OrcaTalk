@@ -32,9 +32,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pc_app.api_client import MomoRestClient
+from pc_app.api_client import OrcaRestClient
 from pc_app.icons import make_icon
-from pc_app.theme import DIALOG_COMMON_QSS, MOMO_PINK_BORDER, MOMO_PINK_DARK, TEXT_MAIN, set_button_role
+from pc_app.theme import DIALOG_COMMON_QSS, ACCENT_BORDER, ACCENT_DARK, TEXT_MAIN, set_button_role
 from pc_app.widgets import AvatarWidget
 
 
@@ -46,7 +46,7 @@ class SettingsDialog(QDialog):
 
     def __init__(
         self,
-        rest: MomoRestClient,
+        rest: OrcaRestClient,
         state: dict[str, Any],
         initial_tab: int = 0,
         parent: Optional[QWidget] = None,
@@ -56,7 +56,7 @@ class SettingsDialog(QDialog):
         self.state = state
         self._editing_lore_id: Optional[int] = None
         self._pending_avatar_image: str = ""
-        self._avatar_color: str = "#FB90A5"
+        self._avatar_color: str = "#2391A6"
         self._slot_rows: dict[str, list[dict[str, Any]]] = {}
 
         self.setWindowTitle("OrcaTalk 設定・RAG・デバッグパネル")
@@ -75,11 +75,11 @@ class SettingsDialog(QDialog):
         self._tab_llm = QWidget()
         self._tab_debug = QWidget()
 
-        self.tabs.addTab(self._wrap_scroll(self._tab_schedule), make_icon("refresh", MOMO_PINK_DARK, 14), "スケジュール")
-        self.tabs.addTab(self._wrap_scroll(self._tab_character), make_icon("users", MOMO_PINK_DARK, 14), "キャラ・RP")
-        self.tabs.addTab(self._wrap_scroll(self._tab_rag), make_icon("bookmark", MOMO_PINK_DARK, 14), "背景知識RAG")
-        self.tabs.addTab(self._wrap_scroll(self._tab_llm), make_icon("settings", MOMO_PINK_DARK, 14), "LLM設定")
-        self.tabs.addTab(self._wrap_scroll(self._tab_debug), make_icon("bolt", MOMO_PINK_DARK, 14), "デバッグ")
+        self.tabs.addTab(self._wrap_scroll(self._tab_schedule), make_icon("refresh", ACCENT_DARK, 14), "スケジュール")
+        self.tabs.addTab(self._wrap_scroll(self._tab_character), make_icon("users", ACCENT_DARK, 14), "キャラ・RP")
+        self.tabs.addTab(self._wrap_scroll(self._tab_rag), make_icon("bookmark", ACCENT_DARK, 14), "背景知識RAG")
+        self.tabs.addTab(self._wrap_scroll(self._tab_llm), make_icon("settings", ACCENT_DARK, 14), "LLM設定")
+        self.tabs.addTab(self._wrap_scroll(self._tab_debug), make_icon("bolt", ACCENT_DARK, 14), "デバッグ")
 
         self._build_schedule_tab()
         self._build_character_tab()
@@ -164,15 +164,19 @@ class SettingsDialog(QDialog):
         self._pro_cooldown = QSpinBox()
         self._pro_cooldown.setRange(5, 720)
         self._prob_high = QDoubleSpinBox()
+        self._prob_high.setDecimals(3)
         self._prob_high.setRange(0.0, 1.0)
         self._prob_high.setSingleStep(0.01)
         self._prob_med = QDoubleSpinBox()
+        self._prob_med.setDecimals(3)
         self._prob_med.setRange(0.0, 1.0)
-        self._prob_med.setSingleStep(0.01)
+        self._prob_med.setSingleStep(0.005)
         self._prob_low = QDoubleSpinBox()
+        self._prob_low.setDecimals(3)
         self._prob_low.setRange(0.0, 1.0)
-        self._prob_low.setSingleStep(0.01)
+        self._prob_low.setSingleStep(0.005)
         self._prob_follow = QDoubleSpinBox()
+        self._prob_follow.setDecimals(3)
         self._prob_follow.setRange(0.0, 1.0)
         self._prob_follow.setSingleStep(0.01)
 
@@ -344,7 +348,7 @@ class SettingsDialog(QDialog):
 
         av_row = QHBoxLayout()
         av_row.setSpacing(8)
-        self._char_avatar_preview = AvatarWidget(size=48, ring_color=MOMO_PINK_BORDER)
+        self._char_avatar_preview = AvatarWidget(size=48, ring_color=ACCENT_BORDER)
         self._char_color_btn = QPushButton("背景色選択")
         set_button_role(self._char_color_btn, "secondary")
         self._char_color_btn.clicked.connect(self._pick_avatar_color)
@@ -432,7 +436,7 @@ class SettingsDialog(QDialog):
         self._char_mood.setText(c.get("current_mood", ""))
         self._char_scenario.setText(c.get("current_scenario", ""))
         self._char_avatar_text.setText(c.get("avatar_text", ""))
-        self._avatar_color = c.get("avatar_color", "#FB90A5")
+        self._avatar_color = c.get("avatar_color", "#2391A6")
         self._pending_avatar_image = c.get("avatar_image", "")
         self._refresh_avatar_preview()
         self._char_persona.setPlainText(c.get("persona", ""))
@@ -489,8 +493,12 @@ class SettingsDialog(QDialog):
             if u_clean and a_clean:
                 examples.append({"user": u_clean, "assistant": a_clean})
 
+        if not self._char_persona.toPlainText().strip():
+            QMessageBox.warning(self, "入力エラー", "人格・背景プロンプトは空にできません。")
+            return
+
         payload = {
-            "name": self._char_name.text().strip() or c.get("name", "ミオリ"),
+            "name": self._char_name.text().strip() or c.get("name", ""),
             "subtitle": self._char_subtitle.text().strip(),
             "user_name": self._char_user_name.text().strip() or "あなた",
             "relationship_stage": self._char_rel.text().strip(),
@@ -789,10 +797,10 @@ class SettingsDialog(QDialog):
         form.addRow("Base URL:", self._llm_url)
         form.addRow("API Key:", self._llm_key)
         form.addRow("モデル名 (空欄可):", self._llm_model)
-        form.addRow("temperature (既定 0.80):", self._llm_temp)
+        form.addRow("temperature (既定 0.85):", self._llm_temp)
         form.addRow("min_p (既定 0.05):", self._llm_minp)
         form.addRow("repeat_penalty (既定 1.05):", self._llm_rep)
-        form.addRow("presence_penalty (既定 0.15):", self._llm_pres)
+        form.addRow("presence_penalty (既定 0.35):", self._llm_pres)
         form.addRow("top_p (既定 0.95):", self._llm_topp)
         form.addRow("top_k (既定 64):", self._llm_topk)
         form.addRow("max_tokens:", self._llm_maxtok)

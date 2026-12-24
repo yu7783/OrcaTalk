@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pc_app.api_client import MomoRestClient
+from pc_app.api_client import OrcaRestClient
 from pc_app.icons import make_icon
 from pc_app.theme import DIALOG_COMMON_QSS, TEXT_MAIN, set_button_role
 
@@ -38,7 +38,7 @@ class PairingDialog(QDialog):
 
     def __init__(
         self,
-        rest: MomoRestClient,
+        rest: OrcaRestClient,
         state: dict[str, Any],
         parent: Optional[QWidget] = None,
     ) -> None:
@@ -176,7 +176,7 @@ class PairingDialog(QDialog):
         self.auto_tunnel_chk = QCheckBox("PC起動時に外出先HTTPSトンネルを自動起動する")
         self.keep_awake_chk = QCheckBox("外出先トンネル稼働中はPCのスリープを防止する")
         self.custom_url_ed = QLineEdit()
-        self.custom_url_ed.setPlaceholderText("任意: 固定HTTPS URL (例: https://momo.example.com)")
+        self.custom_url_ed.setPlaceholderText("任意: 固定HTTPS URL (例: https://orca.example.com)")
         self.tunnel_token_ed = QLineEdit()
         self.tunnel_token_ed.setEchoMode(QLineEdit.EchoMode.Password)
         self.tunnel_token_ed.setPlaceholderText("任意: Cloudflare Zero Trust 固定トンネルToken")

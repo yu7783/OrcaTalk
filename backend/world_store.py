@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Optional
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit, urlunsplit
 
 import httpx
 
@@ -14,21 +14,37 @@ from backend.config import DEFAULT_WORLD_REPO_URL, WORLDS_DIR
 from backend.database import Database
 from backend.social_network import register_world_social_data
 from backend.world_loader import (
-    _find_avatar_in_dir,
-    _merge_lore_lists,
     _read_json_dict,
-    load_rag_dir,
     scan_worlds_root,
 )
 
 
 def _derive_repo_base(repo_url: str) -> str:
+    """Return the folder that holds the manifest (whatever the manifest file is called)."""
     url = (repo_url or DEFAULT_WORLD_REPO_URL).strip()
-    if url.endswith("/manifest.json"):
-        return url[: -len("manifest.json")].rstrip("/")
-    if url.endswith("manifest.json"):
-        return url[: -len("manifest.json")].rstrip("/")
+    if _is_remote(url):
+        parts = urlsplit(url)
+        path = parts.path
+        if path.lower().endswith(".json"):
+            path = path.rpartition("/")[0]
+        return urlunsplit((parts.scheme, parts.netloc, path.rstrip("/"), "", ""))
+    if url.lower().endswith(".json"):
+        cut = max(url.rfind("/"), url.rfind("\\"))
+        return url[:cut] if cut > 0 else "."
     return url.rstrip("/")
+
+
+def _is_remote(url: str) -> bool:
+    return url.lower().startswith(("http://", "https://"))
+
+
+def _resolve_inside(root: Path, rel: str) -> Optional[Path]:
+    """Join a manifest-supplied relative path, or return None if it would leave ``root``."""
+    win = PureWindowsPath(rel)
+    if not rel or win.drive or win.root or ".." in win.parts:
+        return None
+    dst = (root / rel).resolve()
+    return dst if dst.is_relative_to(root.resolve()) else None
 
 
 def _is_local_source(url: str) -> Optional[Path]:
@@ -73,7 +89,8 @@ class WorldStore:
         self, repo_url: str = DEFAULT_WORLD_REPO_URL, *, force_refresh: bool = False
     ) -> dict[str, Any]:
         url = (repo_url or DEFAULT_WORLD_REPO_URL).strip()
-        if not url.endswith(".json") and not _is_local_source(url):
+        url_path = urlsplit(url).path if _is_remote(url) else url
+        if not url_path.lower().endswith(".json") and not _is_local_source(url):
             url = url.rstrip("/") + "/manifest.json"
         local_p = _is_local_source(url)
         if local_p is not None and local_p.is_dir():
@@ -236,16 +253,17 @@ class WorldStore:
         base_src = _derive_repo_base(repo_url)
         self.worlds_dir.mkdir(parents=True, exist_ok=True)
         for rel in files:
-            safe_rel = Path(rel)
-            if safe_rel.is_absolute() or ".." in safe_rel.parts:
+            dst = _resolve_inside(self.worlds_dir, str(rel))
+            if dst is None:
                 continue
             raw = await _fetch_bytes(base_src, rel)
-            dst = self.worlds_dir / safe_rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(raw)
 
         # Scan only the downloaded world folder to resolve inherited DataRAG + social graph
-        world_local_dir = self.worlds_dir / str(world_entry["path"])
+        world_local_dir = _resolve_inside(self.worlds_dir, str(world_entry["path"]))
+        if world_local_dir is None:
+            raise ValueError(f"Invalid world path in manifest: {world_entry['path']}")
         scanned = scan_worlds_root(world_local_dir)
         register_world_social_data(scanned["social"])
 

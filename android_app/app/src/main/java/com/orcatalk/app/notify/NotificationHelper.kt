@@ -1,4 +1,4 @@
-package com.momotalk.app.notify
+package com.orcatalk.app.notify
 
 import android.Manifest
 import android.app.Notification
@@ -25,9 +25,9 @@ import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
-import com.momotalk.app.MainActivity
-import com.momotalk.app.R
-import com.momotalk.app.data.CharacterProfile
+import com.orcatalk.app.MainActivity
+import com.orcatalk.app.R
+import com.orcatalk.app.data.CharacterProfile
 
 private data class NotifMessageItem(
     val senderName: String,
@@ -41,8 +41,8 @@ private data class NotifMessageItem(
 
 class NotificationHelper(private val context: Context) {
     companion object {
-        const val CHANNEL_ID = "momotalk_messages"
-        const val BG_CHANNEL_ID = "momotalk_bg_sync"
+        const val CHANNEL_ID = "orcatalk_messages"
+        const val BG_CHANNEL_ID = "orcatalk_bg_sync"
         const val FG_NOTIF_ID = 9001
         const val ROOM_NOTIF_BASE = 10000
         const val EXTRA_CHARACTER_ID = "extra_character_id"
@@ -125,8 +125,8 @@ class NotificationHelper(private val context: Context) {
             "PCハブへ再接続中…"
         }
         return NotificationCompat.Builder(context, BG_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_momotalk)
-            .setColor(0xFFFB7D9C.toInt())
+            .setSmallIcon(R.drawable.ic_stat_orcatalk)
+            .setColor(0xFF2391A6.toInt())
             .setContentTitle("OrcaTalk 受信待機")
             .setContentText(statusText)
             .setOngoing(true)
@@ -144,7 +144,7 @@ class NotificationHelper(private val context: Context) {
         body: String,
         avatarImage: String = "",
         avatarText: String = "",
-        avatarColor: String = "#FB90A5",
+        avatarColor: String = "#2391A6",
         isGroup: Boolean = false,
         playSound: Boolean = true,
         messageId: Int = 0,
@@ -186,8 +186,8 @@ class NotificationHelper(private val context: Context) {
                     timestamp = System.currentTimeMillis(),
                     isSelf = true,
                     avatarImage = "",
-                    avatarText = "あ",
-                    avatarColor = "#06C755",
+                    avatarText = "私",
+                    avatarColor = "#2FA9BF",
                 )
             )
             while (q.size > 6) q.removeFirst()
@@ -254,7 +254,7 @@ class NotificationHelper(private val context: Context) {
             .setLabel("返信を入力…")
             .build()
         val replyAction = NotificationCompat.Action.Builder(
-            R.drawable.ic_stat_momotalk,
+            R.drawable.ic_stat_orcatalk,
             "返信",
             replyPi,
         )
@@ -273,7 +273,7 @@ class NotificationHelper(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val markReadAction = NotificationCompat.Action.Builder(
-            R.drawable.ic_stat_momotalk,
+            R.drawable.ic_stat_orcatalk,
             "既読にする",
             markReadPi,
         ).build()
@@ -290,6 +290,7 @@ class NotificationHelper(private val context: Context) {
         }
 
         val personCache = HashMap<String, Person>()
+        val avatarCache = HashMap<String, Bitmap>()
         var latestAvatar: Bitmap? = null
         for (it in items) {
             if (it.isSelf) {
@@ -297,20 +298,21 @@ class NotificationHelper(private val context: Context) {
             } else {
                 val p = personCache.getOrPut(it.senderName) {
                     val bmp = _buildCircularAvatarBitmap(it.avatarImage, it.avatarText, it.avatarColor)
-                    if (latestAvatar == null) latestAvatar = bmp
+                    avatarCache[it.senderName] = bmp
                     Person.Builder()
                         .setName(it.senderName)
                         .setKey("char_${characterId}_${it.senderName}")
                         .setIcon(IconCompat.createWithBitmap(bmp))
                         .build()
                 }
+                latestAvatar = avatarCache[it.senderName]
                 style.addMessage(it.body, it.timestamp, p)
             }
         }
         val latest = items.lastOrNull()
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_momotalk)
-            .setColor(0xFFFB7D9C.toInt())
+            .setSmallIcon(R.drawable.ic_stat_orcatalk)
+            .setColor(0xFF2391A6.toInt())
             .setContentTitle(roomName)
             .setContentText(latest?.body.orEmpty())
             .setStyle(style)
@@ -364,8 +366,8 @@ class NotificationHelper(private val context: Context) {
             }
         }
 
-        val bgInt = runCatching { Color.parseColor(avatarColorHex.ifBlank { "#FB90A5" }) }
-            .getOrElse { Color.parseColor("#FB90A5") }
+        val bgInt = runCatching { Color.parseColor(avatarColorHex.ifBlank { "#2391A6" }) }
+            .getOrElse { Color.parseColor("#2391A6") }
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgInt }
         val r = size / 2f
         canvas.drawCircle(r, r, r, bgPaint)

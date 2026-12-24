@@ -1,4 +1,4 @@
-package com.momotalk.app.ui
+package com.orcatalk.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,11 +31,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.momotalk.app.data.LiveStatus
-import com.momotalk.app.ui.theme.LineGreen
-import com.momotalk.app.ui.theme.LineSurface
-import com.momotalk.app.ui.theme.LineTextPrimary
-import com.momotalk.app.ui.theme.LineTextSecondary
+import com.orcatalk.app.data.LiveStatus
+import com.orcatalk.app.ui.theme.OrcaAccent
+import com.orcatalk.app.ui.theme.OrcaSurface
+import com.orcatalk.app.ui.theme.OrcaTextPrimary
+import com.orcatalk.app.ui.theme.OrcaTextSecondary
 
 @Composable
 fun BoostBanner(
@@ -74,7 +74,7 @@ fun BoostBanner(
 
 @Composable
 fun BoostConfigDialog(
-    state: MomoUiState,
+    state: OrcaUiState,
     defaultCharacterId: Int?,
     onDismiss: () -> Unit,
     onStart: (durationMinutes: Int, characterId: Int?, intervalMinutes: Double, fireImmediately: Boolean) -> Unit,
@@ -86,12 +86,12 @@ fun BoostConfigDialog(
     var fireNow by remember { mutableStateOf(true) }
 
     AlertDialog(
-        containerColor = LineSurface,
+        containerColor = OrcaSurface,
         onDismissRequest = onDismiss,
         title = {
             Text(
                 "🔥 おしゃべりブーストモード",
-                color = LineTextPrimary,
+                color = OrcaTextPrimary,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp,
             )
@@ -100,11 +100,11 @@ fun BoostConfigDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "全キャラを選ぶと、いろんなキャラが交代でどんどん話しかけてきます。",
-                    color = LineTextSecondary,
+                    color = OrcaTextSecondary,
                     fontSize = 12.sp,
                 )
 
-                Text("話しかける対象", color = LineTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("話しかける対象", color = OrcaTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
                         FilterChip(
@@ -122,7 +122,7 @@ fun BoostConfigDialog(
                     }
                 }
 
-                Text("継続時間", color = LineTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("継続時間", color = OrcaTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(15, 30, 60, 120).forEach { mins ->
                         FilterChip(
@@ -133,7 +133,7 @@ fun BoostConfigDialog(
                     }
                 }
 
-                Text("話しかけペース", color = LineTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("話しかけペース", color = OrcaTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0.5 to "30秒", 1.0 to "1分", 2.0 to "2分", 3.0 to "3分").forEach { (iv, lbl) ->
                         FilterChip(
@@ -146,7 +146,7 @@ fun BoostConfigDialog(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = fireNow, onCheckedChange = { fireNow = it })
-                    Text("開始直後に1通目を送る", color = LineTextPrimary, fontSize = 12.5.sp)
+                    Text("開始直後に1通目を送る", color = OrcaTextPrimary, fontSize = 12.5.sp)
                 }
             }
         },
@@ -168,7 +168,7 @@ fun BoostConfigDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("閉じる", color = LineTextSecondary) }
+            TextButton(onClick = onDismiss) { Text("閉じる", color = OrcaTextSecondary) }
         },
     )
 }

@@ -1,10 +1,16 @@
 /**
  * Settings, Schedule Editor, Character & Roleplay, Hybrid RAG, and Debug Panel UI.
  */
-window.MomoSettings = (() => {
+window.OrcaSettings = (() => {
   let stateRef = null;
   let callbacks = {};
   let editingLoreId = null;
+
+  // An empty number field means "leave unchanged", not 0 (undefined keys are not sent).
+  function numValue(id) {
+    const raw = document.getElementById(id).value.trim();
+    return raw === "" || !Number.isFinite(Number(raw)) ? undefined : Number(raw);
+  }
 
   function esc(str) {
     return String(str ?? "")
@@ -14,17 +20,7 @@ window.MomoSettings = (() => {
       .replace(/"/g, "&quot;");
   }
 
-  async function api(url, options = {}) {
-    const resp = await fetch(url, {
-      headers: { "Content-Type": "application/json" },
-      ...options,
-    });
-    if (!resp.ok) {
-      const text = await resp.text();
-      throw new Error(text || `HTTP ${resp.status}`);
-    }
-    return resp.json();
-  }
+  const api = (...args) => callbacks.api(...args);
 
   function init(sharedState, cbs) {
     stateRef = sharedState;
@@ -88,7 +84,7 @@ window.MomoSettings = (() => {
       html += `<div style="margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <strong style="font-size:13px;">${esc(g.title)}</strong>
-          <button class="pill-btn btn-add-slot" data-group="${g.key}">＋ 時間帯追加</button>
+          <button class="btn-secondary btn-add-slot" data-group="${g.key}">＋ 時間帯追加</button>
         </div>
         <div id="slots-${g.key}">`;
 
@@ -126,7 +122,7 @@ window.MomoSettings = (() => {
         </div>
         <div class="form-field">
           <label>自発抽選間隔（分）</label>
-          <input id="set-pro-interval" type="number" min="1" max="120" value="${esc(settings.proactive_check_interval_minutes)}" />
+          <input id="set-pro-interval" type="number" step="0.5" min="0.5" max="120" value="${esc(settings.proactive_check_interval_minutes)}" />
         </div>
         <div class="form-field">
           <label>クールダウン（分）</label>
@@ -138,14 +134,14 @@ window.MomoSettings = (() => {
         </div>
         <div class="form-field">
           <label>Medium 抽選確率 (0〜1)</label>
-          <input id="set-prob-med" type="number" step="0.01" min="0" max="1" value="${esc(settings.proactive_prob_medium)}" />
+          <input id="set-prob-med" type="number" step="0.005" min="0" max="1" value="${esc(settings.proactive_prob_medium)}" />
         </div>
         <div class="form-field">
           <label>Low 抽選確率 (0〜1)</label>
-          <input id="set-prob-low" type="number" step="0.01" min="0" max="1" value="${esc(settings.proactive_prob_low)}" />
+          <input id="set-prob-low" type="number" step="0.005" min="0" max="1" value="${esc(settings.proactive_prob_low)}" />
         </div>
         <div class="form-field">
-          <label>追撃メッセージ確率 (2〜4h未返信時)</label>
+          <label>追撃メッセージ確率 (6〜72h未返信時)</label>
           <input id="set-prob-follow" type="number" step="0.01" min="0" max="1" value="${esc(settings.proactive_followup_prob)}" />
         </div>
       </div>
@@ -214,13 +210,13 @@ window.MomoSettings = (() => {
     document.getElementById("btn-proactive-save").addEventListener("click", async () => {
       const patch = {
         proactive_enabled: document.getElementById("set-proactive-enabled").value === "true",
-        rally_window_minutes: Number(document.getElementById("set-rally-min").value),
-        proactive_check_interval_minutes: Number(document.getElementById("set-pro-interval").value),
-        proactive_cooldown_minutes: Number(document.getElementById("set-pro-cooldown").value),
-        proactive_prob_high: Number(document.getElementById("set-prob-high").value),
-        proactive_prob_medium: Number(document.getElementById("set-prob-med").value),
-        proactive_prob_low: Number(document.getElementById("set-prob-low").value),
-        proactive_followup_prob: Number(document.getElementById("set-prob-follow").value),
+        rally_window_minutes: numValue("set-rally-min"),
+        proactive_check_interval_minutes: numValue("set-pro-interval"),
+        proactive_cooldown_minutes: numValue("set-pro-cooldown"),
+        proactive_prob_high: numValue("set-prob-high"),
+        proactive_prob_medium: numValue("set-prob-med"),
+        proactive_prob_low: numValue("set-prob-low"),
+        proactive_followup_prob: numValue("set-prob-follow"),
       };
       await saveSettingsPatch(patch);
     });
@@ -229,9 +225,9 @@ window.MomoSettings = (() => {
   // ------------------------------------------------------------------
   // 2. Character & Roleplay Tab
   // ------------------------------------------------------------------
-  function renderCharacterTab() {
+  function renderCharacterTab(draft = null) {
     const container = document.getElementById("tab-character");
-    const c = stateRef.activeCharacter;
+    const c = draft || stateRef.activeCharacter;
     if (!c) return;
 
     const examples = c.example_dialogues || [];
@@ -273,7 +269,7 @@ window.MomoSettings = (() => {
           <label>アイコン文字・背景色</label>
           <div style="display:flex;gap:6px;">
             <input id="char-avatar-text" type="text" maxlength="2" style="width:64px;" value="${esc(c.avatar_text)}" />
-            <input id="char-avatar-color" type="color" style="width:56px;padding:2px;" value="${esc(c.avatar_color || "#FB90A5")}" />
+            <input id="char-avatar-color" type="color" style="width:56px;padding:2px;" value="${esc(c.avatar_color || "#2391a6")}" />
           </div>
         </div>
         <div class="form-field">
@@ -298,7 +294,7 @@ window.MomoSettings = (() => {
       <div style="margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <label style="font-size:12px;font-weight:700;color:var(--text-sub);">話し方サンプル会話（Few-shot / 改行で複数吹き出し表現）</label>
-          <button id="btn-add-example" class="pill-btn">＋ 例を追加</button>
+          <button id="btn-add-example" class="btn-secondary">＋ 例を追加</button>
         </div>
         <div id="char-examples">`;
 
@@ -353,28 +349,35 @@ window.MomoSettings = (() => {
       callbacks.toast("画像を解除しました（保存で反映）");
     });
 
+    // Current form contents, so adding/removing an example keeps unsaved edits.
+    function readForm() {
+      return {
+        ...c,
+        ...formPayload(),
+        example_dialogues: [...container.querySelectorAll(".example-pair")].map((pair) => ({
+          user: pair.querySelector(".ex-user").value,
+          assistant: pair.querySelector(".ex-assistant").value,
+        })),
+      };
+    }
+
     document.getElementById("btn-add-example").addEventListener("click", () => {
-      c.example_dialogues = c.example_dialogues || [];
-      c.example_dialogues.push({ user: "", assistant: "" });
-      renderCharacterTab();
+      const next = readForm();
+      next.example_dialogues.push({ user: "", assistant: "" });
+      renderCharacterTab(next);
     });
 
     container.querySelectorAll(".btn-del-example").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = Number(btn.closest(".example-pair").dataset.idx);
-        c.example_dialogues.splice(idx, 1);
-        renderCharacterTab();
+        const next = readForm();
+        next.example_dialogues.splice(idx, 1);
+        renderCharacterTab(next);
       });
     });
 
-    document.getElementById("btn-char-save").addEventListener("click", async () => {
-      const exList = [];
-      container.querySelectorAll(".example-pair").forEach((pair) => {
-        const u = pair.querySelector(".ex-user").value.trim();
-        const a = pair.querySelector(".ex-assistant").value.trim();
-        if (u && a) exList.push({ user: u, assistant: a });
-      });
-      const payload = {
+    function formPayload() {
+      return {
         name: document.getElementById("char-name").value.trim(),
         subtitle: document.getElementById("char-subtitle").value.trim(),
         user_name: document.getElementById("char-user-name").value.trim(),
@@ -390,8 +393,18 @@ window.MomoSettings = (() => {
           .value.split("\n")
           .map((s) => s.trim())
           .filter(Boolean),
-        example_dialogues: exList,
       };
+    }
+
+    document.getElementById("btn-char-save").addEventListener("click", async () => {
+      const payload = formPayload();
+      if (!payload.name || !payload.persona) {
+        callbacks.toast("キャラクター名と人格プロンプトは必須です");
+        return;
+      }
+      payload.example_dialogues = readForm()
+        .example_dialogues.map((ex) => ({ user: ex.user.trim(), assistant: ex.assistant.trim() }))
+        .filter((ex) => ex.user && ex.assistant);
       const res = await api(`/api/characters/${c.id}`, {
         method: "PUT",
         body: JSON.stringify(payload),
@@ -533,8 +546,8 @@ window.MomoSettings = (() => {
     document.getElementById("btn-rag-settings-save").addEventListener("click", async () => {
       await saveSettingsPatch({
         rag_enabled: document.getElementById("rag-enabled").value === "true",
-        rag_top_k: Number(document.getElementById("rag-topk").value),
-        rag_min_score: Number(document.getElementById("rag-minscore").value),
+        rag_top_k: numValue("rag-topk"),
+        rag_min_score: numValue("rag-minscore"),
         rag_use_embeddings: document.getElementById("rag-use-emb").value === "true",
       });
     });
@@ -571,7 +584,7 @@ window.MomoSettings = (() => {
         category: document.getElementById("lore-category").value.trim(),
         keywords: document.getElementById("lore-keywords").value.trim(),
         content: document.getElementById("lore-content").value.trim(),
-        priority: Number(document.getElementById("lore-priority").value),
+        priority: numValue("lore-priority"),
         always_include: document.getElementById("lore-always").checked,
         enabled: document.getElementById("lore-enabled").checked,
       };
@@ -647,11 +660,11 @@ window.MomoSettings = (() => {
           <input id="llm-temp" type="number" step="0.05" min="0" max="2" value="${esc(s.temperature)}" />
         </div>
         <div class="form-field">
-          <label>min_p (既定 0.06)</label>
+          <label>min_p (既定 0.05)</label>
           <input id="llm-minp" type="number" step="0.01" min="0" max="1" value="${esc(s.min_p)}" />
         </div>
         <div class="form-field">
-          <label>repeat_penalty (既定 1.1)</label>
+          <label>repeat_penalty (既定 1.05)</label>
           <input id="llm-rep" type="number" step="0.05" min="1" max="2" value="${esc(s.repeat_penalty)}" />
         </div>
         <div class="form-field">
@@ -683,13 +696,13 @@ window.MomoSettings = (() => {
         llm_base_url: document.getElementById("llm-url").value.trim(),
         llm_api_key: document.getElementById("llm-key").value.trim(),
         llm_model: document.getElementById("llm-model").value.trim(),
-        temperature: Number(document.getElementById("llm-temp").value),
-        min_p: Number(document.getElementById("llm-minp").value),
-        repeat_penalty: Number(document.getElementById("llm-rep").value),
-        top_p: Number(document.getElementById("llm-topp").value),
-        top_k: Number(document.getElementById("llm-topk").value),
-        max_tokens: Number(document.getElementById("llm-maxtok").value),
-        history_limit: Number(document.getElementById("llm-hist").value),
+        temperature: numValue("llm-temp"),
+        min_p: numValue("llm-minp"),
+        repeat_penalty: numValue("llm-rep"),
+        top_p: numValue("llm-topp"),
+        top_k: numValue("llm-topk"),
+        max_tokens: numValue("llm-maxtok"),
+        history_limit: numValue("llm-hist"),
       });
     });
 

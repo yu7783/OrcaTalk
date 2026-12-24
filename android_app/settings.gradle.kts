@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MomoTalk"
+rootProject.name = "OrcaTalk"
 include(":app")

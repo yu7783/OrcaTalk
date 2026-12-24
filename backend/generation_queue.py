@@ -236,7 +236,7 @@ class GenerationQueue:
 
             if not entry.granted:
                 if interrupt_event is None:
-                    await entry.future
+                    await asyncio.wait({entry.future})
                 else:
                     interrupt_task = asyncio.create_task(interrupt_event.wait())
                     done, _ = await asyncio.wait(
@@ -250,6 +250,8 @@ class GenerationQueue:
                             entry.cancelled = True
                             self._prune_waiters()
                         raise GenerationQueueCancelled("interrupted while waiting in queue")
+            if not entry.granted:
+                raise GenerationQueueCancelled("cancelled while waiting in queue")
         except BaseException:
             if entry.granted:
                 self._release(entry)

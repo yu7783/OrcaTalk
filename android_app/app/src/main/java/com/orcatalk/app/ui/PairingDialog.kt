@@ -1,4 +1,4 @@
-package com.momotalk.app.ui
+package com.orcatalk.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
@@ -34,18 +34,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import com.momotalk.app.data.DiscoveredPc
-import com.momotalk.app.ui.theme.LineBorder
-import com.momotalk.app.ui.theme.LineGreen
-import com.momotalk.app.ui.theme.LineRedBadge
-import com.momotalk.app.ui.theme.LineSurface
-import com.momotalk.app.ui.theme.LineSurfaceElevated
-import com.momotalk.app.ui.theme.LineTextPrimary
-import com.momotalk.app.ui.theme.LineTextSecondary
+import com.orcatalk.app.data.DiscoveredPc
+import com.orcatalk.app.ui.theme.OrcaBorder
+import com.orcatalk.app.ui.theme.OrcaAccent
+import com.orcatalk.app.ui.theme.OrcaBadge
+import com.orcatalk.app.ui.theme.OrcaSurface
+import com.orcatalk.app.ui.theme.OrcaSurfaceElevated
+import com.orcatalk.app.ui.theme.OrcaTextPrimary
+import com.orcatalk.app.ui.theme.OrcaTextSecondary
 
 @Composable
 fun PairingAndConnectionDialog(
-    state: MomoUiState,
+    state: OrcaUiState,
     onDismiss: () -> Unit,
     onScanLan: () -> Unit,
     onQuickPair: (DiscoveredPc) -> Unit,
@@ -80,12 +80,12 @@ fun PairingAndConnectionDialog(
     }
 
     AlertDialog(
-        containerColor = LineSurface,
+        containerColor = OrcaSurface,
         onDismissRequest = onDismiss,
         title = {
             Text(
                 "📱 PCと接続・ペアリング",
-                color = LineTextPrimary,
+                color = OrcaTextPrimary,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp,
             )
@@ -98,7 +98,7 @@ fun PairingAndConnectionDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
-                    color = LineSurfaceElevated,
+                    color = OrcaSurfaceElevated,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -108,18 +108,18 @@ fun PairingAndConnectionDialog(
                     ) {
                         Text(
                             text = if (state.isPaired) "🔒 ペアリング済み (${state.activeEndpointLabel})" else "⚠️ 未ペアリング",
-                            color = if (state.isPaired) LineGreen else Color(0xFFF59E0B),
+                            color = if (state.isPaired) OrcaAccent else Color(0xFFF59E0B),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
                             text = state.activeUrl,
-                            color = LineTextSecondary,
+                            color = OrcaTextSecondary,
                             fontSize = 11.sp,
                         )
                         Text(
                             text = "外出先URL: ${state.remoteUrl.ifBlank { "未登録（PC側でHTTPSトンネルを起動して同期）" }}",
-                            color = if (state.remoteUrl.isNotBlank()) LineGreen else LineTextSecondary,
+                            color = if (state.remoteUrl.isNotBlank()) OrcaAccent else OrcaTextSecondary,
                             fontSize = 10.5.sp,
                         )
                     }
@@ -129,7 +129,7 @@ fun PairingAndConnectionDialog(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onTestSwitchEndpoint,
                 ) {
-                    Text("🔄 自宅/外出先 自動切替チェック", color = LineTextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text("🔄 自宅/外出先 自動切替チェック", color = OrcaTextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
 
                 // 1. 1-Tap LAN Auto-Discovery
@@ -138,16 +138,16 @@ fun PairingAndConnectionDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Wi-Fi内のPCを自動検出", color = LineTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Wi-Fi内のPCを自動検出", color = OrcaTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     TextButton(onClick = onScanLan) {
-                        Text(if (state.isDiscovering) "検索中..." else "🔄 再検索", color = LineGreen, fontSize = 11.5.sp)
+                        Text(if (state.isDiscovering) "検索中..." else "🔄 再検索", color = OrcaAccent, fontSize = 11.5.sp)
                     }
                 }
 
                 if (state.discoveredPcs.isNotEmpty()) {
                     state.discoveredPcs.forEach { pc ->
                         Button(
-                            colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                            colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 onQuickPair(pc)
@@ -167,7 +167,7 @@ fun PairingAndConnectionDialog(
                     Text(
                         text = if (state.isDiscovering) "同じWi-Fi内のPCを探しています..."
                         else "PC側で「📱 スマホと簡単接続」を開いて「🔄 再検索」を押すとワンタップ接続できます。",
-                        color = LineTextSecondary,
+                        color = OrcaTextSecondary,
                         fontSize = 11.sp,
                     )
                 }
@@ -187,10 +187,10 @@ fun PairingAndConnectionDialog(
                         qrLauncher.launch(opts)
                     },
                 ) {
-                    Text("📷 QRコードをスキャン（外出先URLも自動登録）", color = LineGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("📷 QRコードをスキャン（外出先URLも自動登録）", color = OrcaAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
 
-                HorizontalDivider(color = LineBorder)
+                HorizontalDivider(color = OrcaBorder)
 
                 // 3. 6-digit code
                 Row(
@@ -205,7 +205,7 @@ fun PairingAndConnectionDialog(
                         modifier = Modifier.weight(1f),
                     )
                     Button(
-                        colors = ButtonDefaults.buttonColors(containerColor = LineGreen),
+                        colors = ButtonDefaults.buttonColors(containerColor = OrcaAccent),
                         onClick = {
                             val txt = manualCode.trim()
                             if (txt.startsWith("orcatalk://", ignoreCase = true)) {
@@ -226,7 +226,7 @@ fun PairingAndConnectionDialog(
                 ) {
                     Text(
                         text = if (showAdvanced) "▲ 詳細設定を閉じる" else "▼ URL手動入力・ペアリング解除",
-                        color = LineTextSecondary,
+                        color = OrcaTextSecondary,
                         fontSize = 11.5.sp,
                     )
                 }
@@ -259,7 +259,7 @@ fun PairingAndConnectionDialog(
                     ) {
                         if (state.isPaired) {
                             TextButton(onClick = onClearPairing) {
-                                Text("ペアリング解除", color = LineRedBadge, fontSize = 12.sp)
+                                Text("ペアリング解除", color = OrcaBadge, fontSize = 12.sp)
                             }
                         } else {
                             Spacer(Modifier)
@@ -268,14 +268,14 @@ fun PairingAndConnectionDialog(
                             onSaveEndpoints(lanInput, remoteInput)
                             onDismiss()
                         }) {
-                            Text("URL保存", color = LineGreen, fontSize = 12.sp)
+                            Text("URL保存", color = OrcaAccent, fontSize = 12.sp)
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("閉じる", color = LineTextSecondary) }
+            TextButton(onClick = onDismiss) { Text("閉じる", color = OrcaTextSecondary) }
         },
     )
 }
