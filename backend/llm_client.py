@@ -14,6 +14,7 @@ _CTX_ERR_NUMS_RE = re.compile(
     r"request\s*\((\d+)\s*tokens?\)\s*exceeds\s+the\s+available\s+context\s+size\s*\((\d+)\s*tokens?\)",
     re.IGNORECASE,
 )
+_INJECTED_BLOCK_RE = re.compile(r"<(context|reminder)>.*?</\1>", re.DOTALL)
 
 
 def format_llm_error(exc: BaseException) -> str:
@@ -271,7 +272,8 @@ class LLMClient:
             if not hint:
                 for m in reversed(messages):
                     if m.get("role") == "user" and m.get("content"):
-                        hint = str(m["content"])
+                        # Measure what the user typed, not the blocks prompt_builder appends
+                        hint = _INJECTED_BLOCK_RE.sub("", str(m["content"]))
                         break
             budget = compute_thinking_budget(hint, settings)
             payload["chat_template_kwargs"] = {
@@ -279,6 +281,8 @@ class LLMClient:
                 "thinking_budget": budget,
             }
             payload["thinking_budget"] = budget
+            # llama-server ignores "thinking_budget" and only enforces this key
+            payload["thinking_budget_tokens"] = budget
             payload["max_tokens"] = configured_max_tokens + budget
 
         client = self._get_client()

@@ -2780,6 +2780,53 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         data_only = await search_data_rag("金曜夜のレコード観望会", entries, settings)
         self.assertTrue(any(h["title"] == "金曜夜のレコード＆観望会" for h in data_only))
 
+    async def test_micro_thinking_budget_reaches_llama_server_and_tracks_typed_text(self) -> None:
+        import json as _json
+        from backend.llm_client import LLMClient, compute_thinking_budget
+        from backend.prompt_builder import build_chat_messages
+
+        settings = self.db.get_settings()
+        sora = next(c for c in self.db.list_characters() if c["name"] == "ソラ")
+        payloads: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            payloads.append(_json.loads(request.content))
+            return httpx.Response(200, text="data: [DONE]\n\n")
+
+        client = LLMClient()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            with patch.object(client, "_get_client", return_value=http):
+                for text in ("今夜、星見えそう？", "あ" * 300):
+                    self.db.clear_messages(sora["id"])
+                    self.db.add_message(sora["id"], "user", text)
+                    messages, _, _ = await build_chat_messages(
+                        character=sora,
+                        history=self.db.get_messages(sora["id"]),
+                        lore_entries=self.db.list_lore(sora["id"]),
+                        schedule_ctx=evaluate_schedule(resolve_now(""), self.db.get_schedules()),
+                        settings=settings,
+                        db=self.db,
+                    )
+                    self.assertIn("<context>", messages[-1]["content"])
+                    async for _chunk in client.stream_chat_completions(messages, settings):
+                        pass
+
+                disabled = {**settings, "llm_disable_thinking": True}
+                async for _chunk in client.stream_chat_completions(messages, disabled):
+                    pass
+
+        short_p, long_p, disabled_p = payloads
+        self.assertEqual(
+            short_p["thinking_budget_tokens"],
+            compute_thinking_budget("今夜、星見えそう？", settings),
+        )
+        self.assertLess(short_p["thinking_budget_tokens"], 60)
+        self.assertEqual(long_p["thinking_budget_tokens"], 500)
+        self.assertEqual(
+            short_p["max_tokens"], int(settings["max_tokens"]) + short_p["thinking_budget_tokens"]
+        )
+        self.assertNotIn("thinking_budget_tokens", disabled_p)
+
     async def test_recursive_world_loader_and_world_store_install(self) -> None:
         import json as _json
         from backend.world_loader import scan_worlds_root
