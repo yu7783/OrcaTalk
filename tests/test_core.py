@@ -2780,6 +2780,40 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         data_only = await search_data_rag("金曜夜のレコード観望会", entries, settings)
         self.assertTrue(any(h["title"] == "金曜夜のレコード＆観望会" for h in data_only))
 
+    async def test_planning_notes_spilling_into_reply_are_not_delivered(self) -> None:
+        ren = next(c for c in self.db.list_characters() if c["name"] == "レン")
+
+        async def deliver(reply: str) -> list[str]:
+            engine = ChatEngine(
+                db=self.db,
+                llm_client=FakeLLMClient(chunks=[reply[i : i + 7] for i in range(0, len(reply), 7)]),
+                ws_manager=DummyWSManager(),
+                typing_delay_fn=lambda _: 0.0,
+                inter_bubble_gap_fn=lambda: 0.0,
+            )
+            saved = await engine._stream_and_deliver(
+                character_id=ren["id"],
+                openai_messages=[{"role": "user", "content": "x"}],
+                settings=self.db.get_settings(),
+                is_proactive=False,
+            )
+            return [m["content"] for m in saved]
+
+        # Observed with Gemma 4 26B when the budget ended right after "Draft 1"
+        spilled = (
+            "\n    *   *Draft 2 (Dessert/Consultation):*\n        マスター、お疲れ様。\n"
+            "        銀色のパウダーを使うのは派手すぎるかな？\n\n"
+            '    *   *Refining Draft 2 to fit "Casual whim":*\n        The prompt asks to use the hint.\n'
+        )
+        self.assertEqual(
+            await deliver(spilled), ["マスター、お疲れ様。", "銀色のパウダーを使うのは派手すぎるかな？"]
+        )
+        # Ordinary replies with a list or a colon are untouched
+        self.assertEqual(
+            await deliver("材料: 卵と砂糖だ。\n* Point: 混ぜすぎないこと。"),
+            ["材料: 卵と砂糖だ。", "* Point: 混ぜすぎないこと。"],
+        )
+
     async def test_prompts_and_groups_are_setting_neutral(self) -> None:
         from backend.chat_engine import _parse_group_speaker_line
         from backend.main import CreateGroupPayload

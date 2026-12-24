@@ -141,6 +141,9 @@ _NARRATION_ASTERISK_RE = re.compile(r"(?:\*[^*\n]{1,60}\*|＊[^＊\n]{1,60}＊)"
 _PURE_PAREN_LINE_RE = re.compile(r"^(?:（[^（）]{1,60}）|\([^()]{1,60}\))$")
 _LEADING_PAREN_STAGE_RE = re.compile(r"^(?:（[^（）\n、。！？]{1,16}）|\([^()\n,.!?]{1,16}\))\s*")
 _STRAY_TAG_RE = re.compile(r"</?(?:context|reminder|think|thought)>")
+# Headings of the model's own planning notes, e.g. "*   *Draft 2 (Dessert):*". They can spill
+# into the reply when the thinking budget runs out in the middle of a draft.
+_PLANNING_LABEL_RE = re.compile(r"^\s*(?:\*\s+)?\*[A-Za-z][^*\n]{1,100}:\*(?!\*)")
 
 
 def _sanitize_bubble(line: str, *, keep_file_directive: bool = False) -> str:
@@ -1004,6 +1007,7 @@ class ChatEngine:
         attachments_enabled = bool(settings.get("attachments_enabled", True))
         _, is_explicit_file_req, preferred_ext = detect_attachment_intent(latest_user_text)
         pending_directive: Optional[dict[str, Any]] = None
+        lines_queued = 0
         last_speaker: Optional[dict[str, Any]] = members_list[0] if members_list else None
 
         # Anti-spam: avoid unsolicited repeat attachments in consecutive assistant turns
@@ -1013,8 +1017,25 @@ class ChatEngine:
             if m.get("role") == "assistant"
         )
 
+        async def queue_line(raw_line: str) -> bool:
+            """Queue one finished line for delivery. Returns False once the reply must end."""
+            nonlocal first_bubble_ms, lines_queued
+            if _PLANNING_LABEL_RE.match(raw_line):
+                await self._log_debug(
+                    "思考メモの混入を除去",
+                    {"character_id": character_id, "line": raw_line.strip()[:80]},
+                )
+                return lines_queued == 0
+            cleaned = _sanitize_bubble(raw_line, keep_file_directive=True)
+            if cleaned:
+                if first_bubble_ms is None:
+                    first_bubble_ms = round((time.perf_counter() - t_start) * 1000, 1)
+                lines_queued += 1
+                await queue.put(cleaned)
+            return True
+
         async def producer() -> None:
-            nonlocal stream_error, ttft_ms, first_bubble_ms, interrupted
+            nonlocal stream_error, ttft_ms, interrupted
             ex_limit = 4 if members_list else 6
             static_fs = sum(
                 2
@@ -1064,6 +1085,7 @@ class ChatEngine:
                         buffer = ""
                         thought_filter = _ThoughtFilter()
                         emitted_any = False
+                        reply_open = True
                         try:
                             async for chunk in self.llm_client.stream_chat_completions(
                                 current_messages, settings
@@ -1077,27 +1099,15 @@ class ChatEngine:
                                     ttft_ms = round((time.perf_counter() - t_start) * 1000, 1)
                                 buffer += clean_chunk
                                 buffer = buffer.replace("\\n", "\n")
-                                while "\n" in buffer:
+                                while reply_open and "\n" in buffer:
                                     line, buffer = buffer.split("\n", 1)
-                                    cleaned = _sanitize_bubble(line, keep_file_directive=True)
-                                    if cleaned:
-                                        if first_bubble_ms is None:
-                                            first_bubble_ms = round((time.perf_counter() - t_start) * 1000, 1)
-                                        await queue.put(cleaned)
+                                    reply_open = await queue_line(line)
+                                if not reply_open:
+                                    break
                             buffer += thought_filter.flush()
                             buffer = buffer.replace("\\n", "\n")
-                            while "\n" in buffer:
-                                line, buffer = buffer.split("\n", 1)
-                                cleaned = _sanitize_bubble(line, keep_file_directive=True)
-                                if cleaned:
-                                    if first_bubble_ms is None:
-                                        first_bubble_ms = round((time.perf_counter() - t_start) * 1000, 1)
-                                    await queue.put(cleaned)
-                            tail = _sanitize_bubble(buffer, keep_file_directive=True)
-                            if tail:
-                                if first_bubble_ms is None:
-                                    first_bubble_ms = round((time.perf_counter() - t_start) * 1000, 1)
-                                await queue.put(tail)
+                            for line in buffer.split("\n"):
+                                reply_open = reply_open and await queue_line(line)
                             break
                         except ContextSizeExceededError as ctx_exc:
                             if emitted_any or ctx_attempt >= 2:
