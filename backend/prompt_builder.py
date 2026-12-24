@@ -23,31 +23,31 @@ OPEN_TOPIC_ANGLES = [
     "いま目の前の天気・気温・空模様や季節感について思ったこと",
     "今日のご飯・飲み物・おやつ・カフェメニューなど食の話題",
     "最近ハマっていること・見つけた面白い動画や本・音楽などの趣味話",
-    "学園や部活・執務室でさっき起きたちょっとした小さな一コマ",
-    "先生に聞いてみたい気軽な二択や素朴な好みについての質問",
+    "いまいる場所や身のまわりでさっき起きたちょっとした小さな一コマ",
+    "相手に聞いてみたい気軽な二択や素朴な好みについての質問",
     "最近の小さな失敗談・うっかり話や、ちょっと嬉しかった出来事",
     "次の休みや今週末にやってみたいこと・気になっているお出かけ先",
-    "先生の最近の調子や普段の過ごし方についてふと気になったこと",
+    "相手の最近の調子や普段の過ごし方についてふと気になったこと",
     "持ち物・文房具・買い物で見かけた気になる雑貨やガジェットの話",
     "この時間帯ならではの気分（眠気・集中・ひと息・夜更かしなど）",
     "自分の得意分野や普段の習慣にまつわる、ちょっとした豆知識や小ネタ",
     "もし〇〇だったらどうするか、というたわいない想像や雑談",
     "最近よく聴いている曲や、ふと思い出した昔の小さな思い出",
     "疲れた時のリフレッシュ方法や、お互いにおすすめしたい気分転換",
-    "学園内で最近ちょっとした話題になっている噂や微笑ましいニュース",
-    "今のうちに先生と軽く相談・おしゃべりしておきたい何気ない思いつき",
+    "身近な人たちの間で最近ちょっとした話題になっている噂や微笑ましいニュース",
+    "今のうちに相手と軽く相談・おしゃべりしておきたい何気ない思いつき",
 ]
 
 GROUP_OPEN_TOPIC_ANGLES = [
     "おやつ・差し入れ・食事の好みや買い出しをめぐる楽しい相談",
     "メンバーのちょっとした癖や最近のうっかりハプニングいじり",
-    "放課後や次の休みの日にみんなで何をしたいか決める作戦会議",
+    "このあとや次の休みの日にみんなで何をしたいか決める作戦会議",
     "たわいない二択（「どっち派？」など）をめぐるメンバー同士のミニ討論",
-    "部室・執務室・中庭で見つけた小さな発見や物の配置めぐるやり取り",
+    "いつもの場所で見つけた小さな発見や物の配置をめぐるやり取り",
     "その時間帯の眠気や疲れ・天気に対する各メンバーらしい反応",
     "最近のちょっとした成功やハマっていることの共有とリアクション",
     "それぞれが最近気になっている流行やおすすめアイテムの紹介",
-    "普段の作業や当番のちょっとした分担・お礼の掛け合い",
+    "普段の作業や役割のちょっとした分担・お礼の掛け合い",
     "ふと思いついた無茶ぶりや「もしも話」から広がるわいわい雑談",
 ]
 
@@ -122,7 +122,7 @@ def _truncate_clean(text: str, max_len: int) -> str:
 
 def _compact_group_member_card(member: dict[str, Any], default_user_name: str) -> str:
     """Build a concise per-member profile card that fits 3-4 member groups inside 4K ctx."""
-    u_name = (member.get("user_name") or default_user_name or "先生").strip()
+    u_name = (member.get("user_name") or default_user_name or "あなた").strip()
     lines = [
         f"▼ {member['name']}（呼び名：{u_name}）",
         f"性格: {_truncate_clean(member.get('persona') or '', 125)}",
@@ -194,7 +194,7 @@ _BLOCK_HEADER_PREFIXES = (
     "他キャラからの伝聞・続報",
     "自発メッセージ指示",
     "自発グループ会話指示",
-    "生徒同士の自律会話指示:",
+    "メンバー同士の自律会話指示:",
     "長期未返信への",
     "【重要・自発発信ルール】",
 )
@@ -398,7 +398,7 @@ def _select_group_memory_lines(
 
     for grp in group_memories:
         g_name = grp.get("group_name") or "グループ"
-        u_name = grp.get("user_name") or "先生"
+        u_name = grp.get("user_name") or "あなた"
         member_names = grp.get("member_names") or []
         msgs = grp.get("messages") or []
         group_hit = bool(q_norm and _normalize(g_name) in q_norm) or (
@@ -538,7 +538,7 @@ def _format_social_context_lines(
     social_events: list[dict[str, Any]],
     *,
     query: str,
-    user_name: str = "先生",
+    user_name: str = "あなた",
     attachment_excerpt_fn: Optional[Callable[[str], Optional[str]]] = None,
     max_chars: int = 480,
 ) -> tuple[list[str], Optional[tuple[str, str]]]:
@@ -635,7 +635,7 @@ def build_attachment_messages(
     purpose: str,
     recent_history: list[dict[str, Any]],
     just_said_lines: list[str],
-    user_name: str = "先生",
+    user_name: str = "あなた",
 ) -> list[dict[str, str]]:
     """Build a compact Stage-2 OpenAI prompt to author a clean .md/.txt/.csv/.json file."""
     author_char = speaker_character or character
@@ -723,7 +723,7 @@ async def build_chat_messages(
     proactive_consult_seed: Optional[dict[str, Any]] = None,
 ) -> tuple[list[dict[str, str]], list[dict[str, Any]], Optional[str]]:
     """Build OpenAI chat messages list, returning (messages, rag_hits, topic_seed)."""
-    user_name = (character.get("user_name") or "先生").strip()
+    user_name = (character.get("user_name") or "あなた").strip()
     char_name = character["name"]
     is_group = bool(character.get("is_group") and group_members)
     members_list = list(group_members or [])
@@ -954,11 +954,11 @@ async def build_chat_messages(
         elif proactive_mode == "group_banter":
             if topic_seed == "直前の会話の続き・別メンバーの合流":
                 pro_reason = (
-                    f"{user_name}はまだ見ていないが、直前のグループ内の話を受けて別メンバーがツッコミや反応を返し、生徒同士で会話を広げる"
+                    f"{user_name}はまだ見ていないが、直前のグループ内の話を受けて別メンバーがツッコミや反応を返し、メンバー同士で会話を広げる"
                 )
             else:
                 pro_reason = (
-                    f"切り口ヒント「{topic_seed}」などを着想にして、グループ内の生徒同士で自然な日常雑談・掛け合いを始める"
+                    f"切り口ヒント「{topic_seed}」などを着想にして、グループ内のメンバー同士で自然な日常雑談・掛け合いを始める"
                 )
         elif proactive_mode == "followup":
             if is_group:
@@ -985,7 +985,7 @@ async def build_chat_messages(
 
         if proactive_mode == "group_banter":
             trigger_text = (
-                f"[システム通知：グループチャット内で生徒同士が自然に会話・掛け合いを行うターンです（{user_name}は今は発言していません）]\n"
+                f"[システム通知：グループチャット内でメンバー同士が自然に会話・掛け合いを行うターンです（{user_name}は今は発言していません）]\n"
                 f"時刻: {schedule_ctx.time_str}（{schedule_ctx.slot_label}）\n"
                 f"今回の流れ: {pro_reason}"
             )
@@ -1189,7 +1189,7 @@ async def build_chat_messages(
             else ""
         )
         context_lines.append(
-            f"生徒同士の自律会話指示: 今は{user_name}が発言していない間に、グループ内の生徒たち同士で自然に会話・掛け合いを楽しんでいる場面。"
+            f"メンバー同士の自律会話指示: 今は{user_name}が発言していない間に、グループ内のメンバー同士で自然に会話・掛け合いを楽しんでいる場面。"
             f"{user_name}への挨拶や呼びかけは基本的に不要（最後に軽く一言振る程度まで）。"
             f"メンバー同士で名前を呼び合い、ツッコミ・同意・ボケ・相談だけで計4〜6吹き出しをテンポよく展開すること。{boost_note}"
         )
@@ -1237,7 +1237,7 @@ async def build_chat_messages(
         author_note = author_note.replace("として返信", "として自分から話しかける")
         if proactive_mode == "group_banter":
             author_note += (
-                f"（※生徒同士の掛け合いを楽しむターン。{user_name}への挨拶だけの並びや{user_name}役の発言は禁止）"
+                f"（※メンバー同士の掛け合いを楽しむターン。{user_name}への挨拶だけの並びや{user_name}役の発言は禁止）"
             )
         elif is_group:
             author_note += (

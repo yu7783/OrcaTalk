@@ -248,7 +248,7 @@ class MomoViewModel(app: Application) : AndroidViewModel(app) {
                         if (msg.role == "assistant" && targetChar?.isMuted != true) {
                             val notify = prefs.notificationsEnabled && NotificationState.shouldNotify(msg.characterId)
                             if (notify) {
-                                val roomName = targetChar?.name ?: msg.senderName.ifBlank { "MomoTalk" }
+                                val roomName = targetChar?.name ?: msg.senderName.ifBlank { "OrcaTalk" }
                                 val isGrp = targetChar?.isGroup == true
                                 val sName = if (isGrp && msg.senderName.isNotBlank()) msg.senderName else roomName
                                 val avImg = if (isGrp && msg.senderAvatarImage.isNotBlank()) {
@@ -673,7 +673,7 @@ class MomoViewModel(app: Application) : AndroidViewModel(app) {
                 id = 0,
                 name = name.trim(),
                 subtitle = subtitle.trim().ifBlank { "よろしくね！" },
-                userName = "先生",
+                userName = "あなた",
                 persona = persona.trim().ifBlank {
                     "${name.trim()}として親しみやすいチャット口調で自然に会話する。"
                 },

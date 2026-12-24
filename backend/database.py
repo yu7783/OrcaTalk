@@ -735,13 +735,16 @@ class Database:
                 f"{'・'.join(member_names)}が参加するグループチャット。"
                 "相手との会話だけでなくメンバー同士でも盛んに掛け合いながら、それぞれの個性と口調を保って楽しく会話する。"
             )
+            member_user_name = next(
+                (m["user_name"] for m in valid_members if m["user_name"] != "あなた"), "あなた"
+            )
             payload = {
                 "name": name,
                 "subtitle": subtitle,
                 "avatar_text": (data.get("avatar_text") or name[:1] or "G")[:2],
                 "avatar_color": data.get("avatar_color") or "#6366F1",
                 "avatar_image": data.get("avatar_image", ""),
-                "user_name": data.get("user_name") or "あなた",
+                "user_name": data.get("user_name") or member_user_name,
                 "source_world": data.get("source_world", ""),
                 "persona": persona,
                 "speech_style": data.get("speech_style") or "",
@@ -1289,7 +1292,7 @@ class Database:
                     {
                         "group_id": gid,
                         "group_name": grp["name"],
-                        "user_name": grp.get("user_name") or "先生",
+                        "user_name": grp.get("user_name") or "あなた",
                         "member_names": member_names,
                         "messages": msgs,
                     }

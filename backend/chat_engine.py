@@ -176,7 +176,7 @@ def _parse_group_speaker_line(
     default_member: dict[str, Any],
     *,
     keep_file_directive: bool = False,
-    user_name: str = "先生",
+    user_name: str = "あなた",
 ) -> tuple[dict[str, Any], str]:
     """Match 'メンバー名: 台詞' prefix to the corresponding group member, returning (member, clean_text)."""
     stripped = line.strip()
@@ -193,8 +193,8 @@ def _parse_group_speaker_line(
 
     speaker_token = (match.group(1) or match.group(2) or "").strip()
     norm_tok = re.sub(r"[\s　・]+", "", speaker_token).lower()
-    norm_user = re.sub(r"[\s　・]+", "", user_name or "先生").lower()
-    if norm_tok in {norm_user, "先生", "ユーザー", "user", "sensei"}:
+    norm_user = re.sub(r"[\s　・]+", "", user_name or "あなた").lower()
+    if norm_tok in {norm_user, "あなた", "ユーザー", "user"}:
         return default_member, ""
 
     dialogue = _sanitize_bubble(
@@ -1214,7 +1214,7 @@ class ChatEngine:
                         members_list,
                         current_speaker,
                         keep_file_directive=True,
-                        user_name=(character or {}).get("user_name") or "先生",
+                        user_name=(character or {}).get("user_name") or "あなた",
                     )
                     if not parsed_text:
                         continue
@@ -1474,7 +1474,7 @@ class ChatEngine:
                     purpose=directive.get("purpose", ""),
                     recent_history=recent_history,
                     just_said_lines=just_said_lines,
-                    user_name=(character.get("user_name") or "先生").strip(),
+                    user_name=(character.get("user_name") or "あなた").strip(),
                 )
                 att_settings = {
                     **settings,
@@ -2164,7 +2164,7 @@ class ChatEngine:
     def _schedule_group_aftertalk(
         self, character_id: int, *, delay_seconds: Optional[float] = None
     ) -> asyncio.Task[None]:
-        """Schedule a natural student-to-student aftertalk follow-up after a group reply."""
+        """Schedule a natural member-to-member aftertalk follow-up after a group reply."""
         existing = self._group_aftertalk_tasks.pop(character_id, None)
         if existing and not existing.done():
             existing.cancel()
@@ -2198,7 +2198,7 @@ class ChatEngine:
                     resolve_now(cur_settings.get("debug_time_override", "")), schedules
                 )
                 await self._log_debug(
-                    "グループ返信後・生徒同士の余韻会話発火",
+                    "グループ返信後・メンバー同士の余韻会話発火",
                     {"character_id": character_id},
                 )
                 await self._execute_proactive(
@@ -2616,7 +2616,7 @@ class ChatEngine:
         all_solo = [c for c in self.db.list_characters() if not c.get("is_group")]
         solo_by_id = {int(c["id"]): c for c in all_solo}
         now_dt = datetime.now()
-        user_name = (character.get("user_name") or "先生").strip()
+        user_name = (character.get("user_name") or "あなた").strip()
 
         # Step A: Check whether user's message to this character fulfilled any open requests from others
         if user_text.strip():

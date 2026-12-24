@@ -79,7 +79,7 @@ class CreateGroupPayload(BaseModel):
     subtitle: str = ""
     avatar_text: str = ""
     avatar_color: str = "#6366F1"
-    user_name: str = "先生"
+    user_name: str = ""  # empty = inherit what the members call the user
     current_scenario: str = ""
     persona: str = ""
     member_ids: list[int] = Field(..., min_length=2)

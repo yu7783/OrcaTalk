@@ -427,7 +427,7 @@ class SettingsDialog(QDialog):
         c = self.state.get("active_character") or {}
         self._char_name.setText(c.get("name", ""))
         self._char_subtitle.setText(c.get("subtitle", ""))
-        self._char_user_name.setText(c.get("user_name", "先生"))
+        self._char_user_name.setText(c.get("user_name", "あなた"))
         self._char_rel.setText(c.get("relationship_stage", ""))
         self._char_mood.setText(c.get("current_mood", ""))
         self._char_scenario.setText(c.get("current_scenario", ""))
@@ -492,7 +492,7 @@ class SettingsDialog(QDialog):
         payload = {
             "name": self._char_name.text().strip() or c.get("name", "ミオリ"),
             "subtitle": self._char_subtitle.text().strip(),
-            "user_name": self._char_user_name.text().strip() or "先生",
+            "user_name": self._char_user_name.text().strip() or "あなた",
             "relationship_stage": self._char_rel.text().strip(),
             "current_mood": self._char_mood.text().strip(),
             "current_scenario": self._char_scenario.text().strip(),
@@ -520,7 +520,7 @@ class SettingsDialog(QDialog):
             {
                 "name": name.strip(),
                 "subtitle": "よろしくね！",
-                "user_name": "先生",
+                "user_name": "あなた",
                 "persona": f"{name.strip()}として親しみやすいチャット口調で自然に会話する。",
                 "activate": True,
             }

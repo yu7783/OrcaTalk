@@ -1652,9 +1652,9 @@ class MomoMainWindow(QMainWindow):
         form.setSpacing(8)
 
         name_ed = QLineEdit()
-        name_ed.setPlaceholderText("例: セミナー会議室 / 給食部＋美食研究会")
+        name_ed.setPlaceholderText("例: いつものメンバー / 週末の作戦会議")
         scen_ed = QLineEdit()
-        scen_ed.setPlaceholderText("例: 放課後のグループチャット")
+        scen_ed.setPlaceholderText("例: 仕事終わりの雑談グループ")
         form.addRow("グループ名:", name_ed)
         form.addRow("シチュエーション:", scen_ed)
         lay.addLayout(form)

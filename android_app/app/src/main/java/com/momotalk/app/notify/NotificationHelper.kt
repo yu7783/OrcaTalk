@@ -181,12 +181,12 @@ class NotificationHelper(private val context: Context) {
             val q = roomHistory.getOrPut(characterId) { ArrayDeque() }
             q.addLast(
                 NotifMessageItem(
-                    senderName = "先生",
+                    senderName = "あなた",
                     body = replyText,
                     timestamp = System.currentTimeMillis(),
                     isSelf = true,
                     avatarImage = "",
-                    avatarText = "先",
+                    avatarText = "あ",
                     avatarColor = "#06C755",
                 )
             )
@@ -279,8 +279,8 @@ class NotificationHelper(private val context: Context) {
         ).build()
 
         val selfPerson = Person.Builder()
-            .setName("先生")
-            .setKey("sensei")
+            .setName("あなた")
+            .setKey("self")
             .build()
 
         val style = NotificationCompat.MessagingStyle(selfPerson)

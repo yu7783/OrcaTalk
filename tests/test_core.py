@@ -2267,7 +2267,7 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(delivered), 2)
         self.assertFalse(any(ev.get("type") == "error" for ev in ws.events))
 
-    async def test_group_autonomous_student_banter_cadence_and_aftertalk(self) -> None:
+    async def test_group_autonomous_member_banter_cadence_and_aftertalk(self) -> None:
         from backend.prompt_builder import build_chat_messages
 
         chars = self.db.list_characters()
@@ -2281,7 +2281,7 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         settings = self.db.get_settings()
         sched_ctx = evaluate_schedule(datetime(2026, 12, 1, 20, 0), self.db.get_schedules())  # High
 
-        # 1. group_banter prompt injects student-to-student banter instructions and keeps static KV prefix intact
+        # 1. group_banter prompt injects member-to-member banter instructions and keeps static KV prefix intact
         passive_msgs, _, _ = await build_chat_messages(
             character=gdd,
             history=[{"role": "user", "content": "テスト"}],
@@ -2303,9 +2303,9 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
             group_members=gdd_members,
         )
         self.assertEqual(passive_msgs[0]["content"], banter_msgs[0]["content"])
-        self.assertIn("生徒同士の自律会話指示", banter_msgs[-1]["content"])
+        self.assertIn("メンバー同士の自律会話指示", banter_msgs[-1]["content"])
         self.assertIn("4〜6吹き出し", banter_msgs[-1]["content"])
-        self.assertIn("生徒同士が自然に会話・掛け合いを行うターンです", banter_msgs[-1]["content"])
+        self.assertIn("メンバー同士が自然に会話・掛け合いを行うターンです", banter_msgs[-1]["content"])
 
         # 2. Group cadence: 20m cooldown, 2.2x probability boost, continuous banter for unanswered=1..4, limit at 6
         fake_llm = FakeLLMClient(
@@ -2779,6 +2779,59 @@ class OrcaTalkCoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(strip_data_rag_directives("少し確認するね [DATA_SEARCH: 観望会]"), "少し確認するね")
         data_only = await search_data_rag("金曜夜のレコード観望会", entries, settings)
         self.assertTrue(any(h["title"] == "金曜夜のレコード＆観望会" for h in data_only))
+
+    async def test_prompts_and_groups_are_setting_neutral(self) -> None:
+        from backend.chat_engine import _parse_group_speaker_line
+        from backend.main import CreateGroupPayload
+        from backend.prompt_builder import GROUP_OPEN_TOPIC_ANGLES, OPEN_TOPIC_ANGLES, build_chat_messages
+
+        school_words = ("学園", "放課後", "部活", "部室", "執務", "生徒", "先生")
+
+        def assert_neutral(text: str) -> None:
+            self.assertEqual([w for w in school_words if w in text], [], text)
+
+        for seed in OPEN_TOPIC_ANGLES + GROUP_OPEN_TOPIC_ANGLES:
+            assert_neutral(seed)
+
+        chars = self.db.list_characters()
+        minato = next(c for c in chars if c["name"] == "ミナト")
+        sora = next(c for c in chars if c["name"] == "ソラ")
+
+        # A group created without user_name inherits what its members call the user
+        payload = CreateGroupPayload(name="屋上の観望会", member_ids=[minato["id"], sora["id"]])
+        group = self.db.create_group(payload.model_dump())
+        self.assertEqual(group["user_name"], minato["user_name"])
+
+        members = self.db.get_group_members(group["id"])
+        schedule_ctx = evaluate_schedule(datetime(2026, 12, 1, 20, 0), self.db.get_schedules())
+        for character, group_members, mode in (
+            (group, members, "group_banter"),
+            (group, members, "initial"),
+            (group, members, "followup"),
+            (sora, None, "initial"),
+            (sora, None, "followup"),
+        ):
+            messages, _, _ = await build_chat_messages(
+                character=character,
+                history=[],
+                lore_entries=[],
+                schedule_ctx=schedule_ctx,
+                settings=self.db.get_settings(),
+                proactive_mode=mode,
+                group_members=group_members,
+            )
+            assert_neutral("\n".join(m["content"] for m in messages))
+
+        # A member who is literally named 先生 can speak; the user's own lines are still dropped
+        teacher = {**minato, "name": "先生"}
+        self.assertEqual(
+            _parse_group_speaker_line("先生: 席について", [teacher, sora], sora, user_name="マスター"),
+            (teacher, "席について"),
+        )
+        self.assertEqual(
+            _parse_group_speaker_line("マスター: やあ", [teacher, sora], sora, user_name="マスター"),
+            (sora, ""),
+        )
 
     async def test_micro_thinking_budget_reaches_llama_server_and_tracks_typed_text(self) -> None:
         import json as _json

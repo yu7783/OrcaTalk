@@ -195,7 +195,7 @@ fun ChatScreen(
                             Column(modifier = Modifier.weight(1f, fill = false)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = state.activeCharacter?.name ?: "MomoTalk",
+                                        text = state.activeCharacter?.name ?: "OrcaTalk",
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 15.5.sp,
                                         color = LineTextPrimary,
