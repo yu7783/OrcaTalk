@@ -66,6 +66,7 @@ pip install -r requirements.txt
 ## テスト実行
 
 ```bash
+pip install pytest
 python -m pytest -q
 ```
 
@@ -73,4 +74,4 @@ python -m pytest -q
 
 ## ライセンス
 
-MIT License — [LICENSE](./LICENSE) を参照してください。
+MIT License — [LICENSE](./LICENSE) を参照してください。第三者コンポーネントの一覧は [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) にあります。

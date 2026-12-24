@@ -95,6 +95,7 @@ Both `examples/` and `worlds/` support arbitrary category nesting under `world.j
 ## Running Tests
 
 ```bash
+pip install pytest
 python -m pytest -q
 ```
 
@@ -102,4 +103,4 @@ python -m pytest -q
 
 ## License
 
-MIT License — see [LICENSE](./LICENSE).
+MIT License — see [LICENSE](./LICENSE). Third-party components are listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
