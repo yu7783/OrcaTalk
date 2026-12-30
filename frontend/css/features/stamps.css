@@ -1,0 +1,142 @@
+/* Stamps and reactions */
+.stamp-btn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+
+.stamp-btn:hover {
+  background: var(--accent-soft);
+}
+
+.stamp-popup {
+  position: fixed;
+  z-index: 55;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.stamp-popup button {
+  padding: 4px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.stamp-popup button:hover,
+.stamp-popup button:focus-visible {
+  background: var(--accent-soft);
+}
+
+.stamp-popup button:focus-visible,
+.stamp-btn:focus-visible,
+.react-btn:focus-visible,
+.reaction:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.stamp-picker {
+  display: grid;
+  grid-template-columns: repeat(4, 80px);
+}
+
+.stamp-picker img {
+  display: block;
+}
+
+.reaction-picker {
+  display: flex;
+}
+
+.reaction-picker button {
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+}
+
+.msg-row .msg-bubble-wrap .bubble.stamp-bubble {
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+.stamp-bubble img {
+  display: block;
+}
+
+.react-btn {
+  padding: 1px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.msg-row:hover .react-btn,
+.msg-row:focus-within .react-btn,
+.react-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.react-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+
+/* No hovering on touch screens */
+@media (hover: none), (max-width: 768px) {
+  .react-btn {
+    min-width: 28px;
+    min-height: 28px;
+    opacity: 0.75;
+  }
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.msg-row.user .reactions {
+  justify-content: flex-end;
+}
+
+.reaction {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--text-main);
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+button.reaction {
+  cursor: pointer;
+}
+
+.reaction.mine {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

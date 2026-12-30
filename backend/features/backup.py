@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import html
 import io
@@ -14,6 +15,7 @@ import tempfile
 import threading
 import zipfile
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import quote
@@ -28,6 +30,7 @@ from backend.config import DEFAULT_SETTINGS
 from backend.database import Database, _coerce_setting
 from backend.features import FeatureContext
 from backend.social_network import register_world_social_data
+from backend.stamps import USER_REACTOR, stamp_of, stamp_path, stamp_text
 from backend.world_loader import scan_worlds_root
 
 FORMAT = "orcatalk-backup"
@@ -342,7 +345,8 @@ header p{margin:4px 0 0;font-size:12px}main{max-width:760px;margin:auto;padding:
 text-align:center;line-height:36px;font-weight:700}.c{max-width:76%}.n{font-size:12px;color:#475569}
 .b{padding:9px 13px;border-radius:15px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere}
 .u .b{background:#1d4567;color:#fff}time{font-size:11px;color:#475569}.u time{display:block;text-align:right}
-details{margin-top:6px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}
+.b.s{padding:0;background:none}.s img{display:block;width:132px;height:132px}.r{font-size:12px;color:#475569}
+.u .r{text-align:right}details{margin-top:6px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}
 """
 
 
@@ -350,6 +354,14 @@ def _speaker(msg: dict[str, Any], char: dict[str, Any]) -> str:
     if msg["role"] == "user":
         return str(char.get("user_name") or "あなた")
     return str(msg.get("sender_name") or char["name"])
+
+
+def _reaction_texts(msg: dict[str, Any], char: dict[str, Any]) -> list[str]:
+    user = str(char.get("user_name") or "あなた")
+    return [
+        f"{r['emoji']} {user if r['reactor_id'] == USER_REACTOR else r['name'] or '？'}"
+        for r in msg.get("reactions") or []
+    ]
 
 
 def _attachment_text(msg: dict[str, Any], db: Database, store: AttachmentStore) -> Optional[tuple[str, str]]:
@@ -375,6 +387,7 @@ def export_chat(db: Database, store: AttachmentStore, char: dict[str, Any], fmt:
             att = _attachment_text(m, db, store)
             if att:
                 lines += [f"[添付] {att[0]}", att[1]]
+            lines += [f"\t\t{text}" for text in _reaction_texts(m, char)]
         return "\n".join(lines) + "\n"
 
     esc = html.escape
@@ -399,6 +412,11 @@ def export_chat(db: Database, store: AttachmentStore, char: dict[str, Any], fmt:
             avatars[key] = cls
         return f'<div class="a {avatars[key]}">{esc(str(source.get("avatar_text") or key[:1]))}</div>'
 
+    @cache
+    def stamp_image(stamp_id: str) -> str:
+        data = base64.b64encode(stamp_path(stamp_id).read_bytes()).decode("ascii")
+        return f'<img src="data:image/svg+xml;base64,{data}" alt="{esc(stamp_text(stamp_id))}">'
+
     out: list[str] = []
     day = ""
     for m in messages:
@@ -406,14 +424,17 @@ def export_chat(db: Database, store: AttachmentStore, char: dict[str, Any], fmt:
             day = m["created_at"][:10]
             out.append(f'<div class="day">{esc(day)}</div>')
         user = m["role"] == "user"
-        body = esc(m["content"])
+        stamp = stamp_of(m)
+        body = stamp_image(stamp) if stamp else esc(m["content"])
         att = _attachment_text(m, db, store)
         if att:
             body += f"<details><summary>{esc(att[0])}</summary><pre>{esc(att[1])}</pre></details>"
         name = "" if user else f'<div class="n">{esc(_speaker(m, char))}</div>'
         out.append(
             f'<div class="m{" u" if user else ""}">{"" if user else avatar(m)}<div class="c">{name}'
-            f'<div class="b">{body}</div><time>{esc(m["created_at"][11:16])}</time></div></div>'
+            f'<div class="b{" s" if stamp else ""}">{body}</div>'
+            + "".join(f'<div class="r">{esc(text)}</div>' for text in _reaction_texts(m, char))
+            + f'<time>{esc(m["created_at"][11:16])}</time></div></div>'
         )
     title = esc(f"{char['name']} とのトーク")
     return (

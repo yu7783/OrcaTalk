@@ -202,6 +202,16 @@ class Database:
                     FOREIGN KEY(target_character_id) REFERENCES characters(id) ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS message_reactions (
+                    message_id INTEGER NOT NULL,
+                    reactor_id INTEGER NOT NULL,
+                    emoji TEXT NOT NULL,
+                    noticed INTEGER DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (message_id, reactor_id),
+                    FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
+                );
+
                 CREATE TABLE IF NOT EXISTS studio_projects (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT DEFAULT '',
@@ -883,6 +893,7 @@ class Database:
             if not was_active:
                 return False
             conn.execute("DELETE FROM characters WHERE id = ?", (character_id,))
+            conn.execute("DELETE FROM message_reactions WHERE reactor_id = ?", (character_id,))
             # Prune deleted character ID from any group rooms
             group_rows = conn.execute(
                 "SELECT id, member_ids_json FROM characters WHERE is_group = 1"
@@ -1151,7 +1162,60 @@ class Database:
                 (*params, limit),
             ).fetchall()
             lookup = self._build_char_summary_lookup(conn)
-            return [self._row_to_message(r, lookup) for r in rows]
+            messages = [self._row_to_message(r, lookup) for r in rows]
+            if messages:
+                reactions = self._load_reactions(conn, lookup, messages[0]["id"], messages[-1]["id"])
+                for m in messages:
+                    if m["id"] in reactions:
+                        m["reactions"] = reactions[m["id"]]
+            return messages
+
+    def get_message(self, message_id: int) -> Optional[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM messages WHERE id = ?", (message_id,)).fetchone()
+            return self._row_to_message(row, self._build_char_summary_lookup(conn)) if row else None
+
+    # ------------------------------------------------------------------
+    # Reactions: one per message and person (reactor 0 is the user)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _load_reactions(
+        conn: sqlite3.Connection, lookup: dict[int, dict[str, Any]], first_id: int, last_id: int
+    ) -> dict[int, list[dict[str, Any]]]:
+        found: dict[int, list[dict[str, Any]]] = {}
+        for r in conn.execute(
+            """
+            SELECT message_id, reactor_id, emoji FROM message_reactions
+            WHERE message_id BETWEEN ? AND ? ORDER BY message_id, created_at, reactor_id
+            """,
+            (first_id, last_id),
+        ):
+            name = (lookup.get(r["reactor_id"]) or {}).get("name", "")
+            found.setdefault(r["message_id"], []).append(
+                {"reactor_id": r["reactor_id"], "name": name, "emoji": r["emoji"]}
+            )
+        return found
+
+    def set_reaction(self, message_id: int, reactor_id: int, emoji: str) -> list[dict[str, Any]]:
+        """Set, replace or (with an empty ``emoji``) remove a reaction; returns what is there now."""
+        with self._lock, self._connect() as conn:
+            if emoji:
+                conn.execute(
+                    """
+                    INSERT INTO message_reactions (message_id, reactor_id, emoji, created_at)
+                    SELECT id, ?, ?, ? FROM messages WHERE id = ?
+                    ON CONFLICT(message_id, reactor_id) DO UPDATE SET
+                        emoji = excluded.emoji, created_at = excluded.created_at, noticed = 0
+                    """,
+                    (reactor_id, emoji, utc_or_local_iso(), message_id),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM message_reactions WHERE message_id = ? AND reactor_id = ?",
+                    (message_id, reactor_id),
+                )
+            lookup = self._build_char_summary_lookup(conn)
+            return self._load_reactions(conn, lookup, message_id, message_id).get(message_id, [])
 
     def get_unread_user_messages(self, character_id: int) -> list[dict[str, Any]]:
         with self._lock, self._connect() as conn:

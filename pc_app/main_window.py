@@ -44,6 +44,7 @@ from pc_app.features import TOOLS
 from pc_app.features.history import HistoryBrowser
 from pc_app.features.search import SearchPanel
 from pc_app.features.speech import SpeechPlayer
+from pc_app.features.stamps import open_above, stamp_menu, stamp_pixmap
 from pc_app.icons import make_icon
 from pc_app.pairing_dialog import PairingDialog
 from pc_app.server_runner import get_lan_ips
@@ -834,6 +835,18 @@ class OrcaMainWindow(QMainWindow):
         c_lay.setContentsMargins(16, 10, 16, 12)
         c_lay.setSpacing(10)
 
+        self.stamp_btn = QPushButton()
+        self.stamp_btn.setIcon(QIcon(stamp_pixmap("yay", 28)))
+        self.stamp_btn.setIconSize(QSize(28, 28))
+        self.stamp_btn.setFixedSize(42, 42)
+        self.stamp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.stamp_btn.setToolTip("スタンプ")
+        self.stamp_btn.setAccessibleName("スタンプ")
+        self.stamp_btn.setStyleSheet(
+            f"QPushButton {{ background: #FFFFFF; border: 1px solid {BORDER_SUBTLE}; border-radius: 21px; }}"
+            f"QPushButton:hover {{ background: {ACCENT_SOFT}; }}"
+        )
+        self.stamp_btn.clicked.connect(lambda: open_above(stamp_menu(self, self.send_stamp), self.stamp_btn))
         self.input_edit = ChatComposerEdit(self.send_current_message)
         send_btn = QPushButton(" 送信")
         send_btn.setIcon(make_icon("send", "#FFFFFF", 15))
@@ -862,6 +875,7 @@ class OrcaMainWindow(QMainWindow):
         )
         send_btn.clicked.connect(self.send_current_message)
 
+        c_lay.addWidget(self.stamp_btn, alignment=Qt.AlignmentFlag.AlignBottom)
         c_lay.addWidget(self.input_edit, stretch=1)
         c_lay.addWidget(send_btn, alignment=Qt.AlignmentFlag.AlignBottom)
         main_lay.addWidget(composer)
@@ -1313,6 +1327,7 @@ class OrcaMainWindow(QMainWindow):
         row = MessageBubbleRow(msg, char, grouped=grouped)
         row.save_to_rag_requested.connect(self._save_bubble_to_rag)
         row.speak_requested.connect(self.speech.toggle)
+        row.reaction_requested.connect(self.react)
         if self.speech.current_id == row.msg_id:
             row.set_speaking(True)
         row.attachment_open_requested.connect(self._open_attachment_viewer)
@@ -1538,6 +1553,9 @@ class OrcaMainWindow(QMainWindow):
             except Exception:
                 pass
 
+        elif ev_type == "reaction_updated":
+            self._show_reactions(int(data["message_id"]), data.get("reactions") or [])
+
         elif ev_type == "read":
             if data.get("character_id") == active_id:
                 for mid in data.get("message_ids") or []:
@@ -1705,6 +1723,31 @@ class OrcaMainWindow(QMainWindow):
         except Exception as exc:
             self.input_edit.setPlainText(text)
             self._show_error_banner(f"送信できませんでした: {exc}")
+
+    def send_stamp(self, stamp: str) -> None:
+        c = self.state.get("active_character")
+        if not c:
+            return
+        if self.history.viewing_past:
+            self.history.go_to_latest()
+        try:
+            self.rest.send_stamp(int(c["id"]), stamp)
+        except Exception as exc:
+            self._show_error_banner(f"送信できませんでした: {exc}")
+
+    def react(self, message_id: int, emoji: str) -> None:
+        try:
+            self._show_reactions(message_id, self.rest.react(message_id, emoji)["reactions"])
+        except Exception as exc:
+            self._show_error_banner(f"リアクションできませんでした: {exc}")
+
+    def _show_reactions(self, message_id: int, reactions: list[dict[str, Any]]) -> None:
+        for m in self.state.get("messages") or []:
+            if m["id"] == message_id:
+                m["reactions"] = reactions
+        row = self._bubble_widgets.get(message_id)
+        if row is not None:
+            row.set_reactions(reactions)
 
     def _on_character_clicked(self, item: QListWidgetItem) -> None:
         cid = int(item.data(Qt.ItemDataRole.UserRole))

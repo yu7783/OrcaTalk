@@ -1070,6 +1070,7 @@
       refreshLore,
       openChat: activateCharacter,
       openMessage,
+      returnToLatest,
       closeMobileSidebar,
     });
     updateSoundIcon();

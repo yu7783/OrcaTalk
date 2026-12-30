@@ -99,6 +99,14 @@ class OrcaRestClient:
     def send_message(self, character_id: int, text: str) -> dict[str, Any]:
         return self._req("POST", "/api/messages", json={"character_id": character_id, "text": text})
 
+    def send_stamp(self, character_id: int, stamp: str) -> dict[str, Any]:
+        return self._req("POST", "/api/messages", json={"character_id": character_id, "stamp": stamp})
+
+    def react(self, message_id: int, emoji: str) -> dict[str, Any]:
+        """Set the user's reaction, or remove it when ``emoji`` is empty."""
+        path = f"/api/messages/{message_id}/reaction"
+        return self._req("PUT", path, json={"emoji": emoji}) if emoji else self._req("DELETE", path)
+
     def clear_messages(self, character_id: int) -> dict[str, Any]:
         return self._req("DELETE", "/api/messages", params={"character_id": character_id})
 

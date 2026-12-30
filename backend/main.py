@@ -37,6 +37,7 @@ from backend.rag import retrieve_lore
 from backend.remote_access import RemoteAccessManager
 from backend.schedule import parse_hhmm_to_minutes
 from backend.social_network import register_world_social_data
+from backend.stamps import STAMPS
 from backend.world_store import WorldStore
 
 
@@ -49,7 +50,8 @@ _PAUSED_MESSAGE = "データを復元中です。少し待ってからもう一�
 
 class SendMessageRequest(BaseModel):
     character_id: Optional[int] = None
-    text: str = Field(..., min_length=1, max_length=MAX_MESSAGE_CHARS)
+    text: str = Field(default="", max_length=MAX_MESSAGE_CHARS)
+    stamp: Optional[str] = None  # sent instead of the text
 
 
 class CharacterPayload(BaseModel):
@@ -444,9 +446,11 @@ def create_app(db_path: Path | str = DB_PATH, worlds_dir: Path | str = WORLDS_DI
         cid = req.character_id or db.get_active_character()["id"]
         if not db.get_character(cid):
             raise HTTPException(status_code=404, detail="Character not found")
-        if not req.text.strip():
+        if req.stamp is not None and req.stamp not in STAMPS:
+            raise HTTPException(status_code=422, detail="このスタンプは使えません。")
+        if req.stamp is None and not req.text.strip():
             raise HTTPException(status_code=422, detail="メッセージが空です。")
-        msg = await engine.handle_user_message(cid, req.text)
+        msg = await engine.handle_user_message(cid, req.text, stamp=req.stamp)
         return {"message": msg}
 
     @app.delete("/api/messages")
@@ -955,6 +959,7 @@ def create_app(db_path: Path | str = DB_PATH, worlds_dir: Path | str = WORLDS_DI
     if FRONTEND_DIR.exists():
         app.mount("/css", StaticFiles(directory=FRONTEND_DIR / "css"), name="css")
         app.mount("/js", StaticFiles(directory=FRONTEND_DIR / "js"), name="js")
+        app.mount("/stamps", StaticFiles(directory=FRONTEND_DIR / "stamps"), name="stamps")
         app.mount("/icons", StaticFiles(directory=FRONTEND_DIR / "icons"), name="icons")
 
         @app.get("/")

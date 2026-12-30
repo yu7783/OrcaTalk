@@ -81,7 +81,8 @@ class _Talk:
                 f"""
                 SELECT substr(created_at, 1, 13) AS hour, role,
                        COALESCE(sender_character_id, character_id) AS speaker_id,
-                       COUNT(*) AS bubbles, SUM(LENGTH(content)) AS chars
+                       COUNT(*) AS bubbles, SUM(CASE WHEN content LIKE '[スタンプ]%' AND json_extract(metadata_json, '$.stamp') IS NOT NULL
+                                THEN 0 ELSE LENGTH(content) END) AS chars
                 FROM messages m
                 WHERE {" AND ".join(where)} AND {" AND ".join(span)}
                 GROUP BY 1, 2, 3

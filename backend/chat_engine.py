@@ -54,6 +54,7 @@ from backend.schedule import (
     get_proactive_probability,
     resolve_now,
 )
+from backend.stamps import stamp_text
 from backend.social_network import (
     detect_consultation_request,
     detect_conversation_share,
@@ -561,10 +562,24 @@ class ChatEngine:
     # ------------------------------------------------------------------
     # Passive chat flow (User -> Read lag + Batching -> Producer-Consumer)
     # ------------------------------------------------------------------
+    async def react(self, message: dict[str, Any], reactor_id: int, emoji: str) -> list[dict[str, Any]]:
+        """Set (or with an empty ``emoji`` remove) a reaction and tell every client."""
+        reactions = self.db.set_reaction(message["id"], reactor_id, emoji)
+        await self.ws_manager.broadcast(
+            {
+                "type": "reaction_updated",
+                "character_id": message["character_id"],
+                "message_id": message["id"],
+                "reactions": reactions,
+            }
+        )
+        return reactions
+
     async def handle_user_message(
-        self, character_id: int, text: str
+        self, character_id: int, text: str, *, stamp: Optional[str] = None
     ) -> dict[str, Any]:
-        clean_text = text.strip()
+        """Store a message of the user and schedule the reply. A ``stamp`` replaces the text."""
+        clean_text = stamp_text(stamp) if stamp else text.strip()
         if not clean_text:
             raise ValueError("Empty message")
 
@@ -580,6 +595,7 @@ class ChatEngine:
             "user",
             clean_text,
             is_read=False,
+            metadata={"stamp": stamp} if stamp else None,
             created_at=now_iso,
         )
 
