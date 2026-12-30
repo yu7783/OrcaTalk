@@ -22,6 +22,16 @@
 - **Low-VRAM Friendly**
   - Designed with KV-cache-friendly static prefixes and compact context fitting so 26B-class MoE models (such as **Gemma 4 26B A4B**) run at practical speeds (**~10 tok/s**) even on **6 GB VRAM** GPUs (e.g., GTX 1660 Super) via `llama.cpp`.
 
+### More on Web and Desktop
+Open them from the **Tools** menu in the sidebar, unless noted otherwise.
+
+- **Message search**: type in the sidebar search box to look through every conversation, then jump to the message in its context.
+- **Backup & export**: save all characters, conversations and attachments as one ZIP and restore it later. API keys, tunnel tokens and paired devices are never included, and the current data is set aside in `data/backups/` before a restore. Single conversations export as HTML or text.
+- **Character Studio**: create worlds, characters, groups and knowledge without editing files, try a conversation that leaves no history, and share the result as a World Pack ZIP.
+- **Statistics**: messages and characters per day, active hours, streaks, a ranking of characters and a yearly review.
+- **Read aloud**: 🔊 on a message reads it, or let new messages be read automatically, with a voice, pitch and speed per character. Uses the voices installed on the device by default.
+- **Stamps & reactions**: twelve original stamps and six reactions. Characters use them too (this can be switched off in **Settings → Schedule**), and they notice your reactions in their next reply.
+
 ---
 
 ## Repository Architecture
