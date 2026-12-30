@@ -1,30 +1,7 @@
 /** Backup, restore and chat export. */
 (() => {
   const app = window.OrcaApp;
-  const { h } = app;
-
-  async function download(url, options, fallbackName) {
-    const resp = await fetch(url, options);
-    if (!resp.ok) throw new Error(await errorText(resp));
-    const match = /filename\*=UTF-8''([^;]+)/.exec(resp.headers.get("Content-Disposition") || "");
-    app.downloadBlob(match ? decodeURIComponent(match[1]) : fallbackName, await resp.blob());
-  }
-
-  async function errorText(resp) {
-    const body = await resp.json().catch(() => ({}));
-    if (resp.status === 403) return "復元は、OrcaTalkが動いているPCからだけ行えます。";
-    return typeof body.detail === "string" ? body.detail : `HTTP ${resp.status}`;
-  }
-
-  async function upload(url, file) {
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/zip" },
-      body: file,
-    });
-    if (!resp.ok) throw new Error(await errorText(resp));
-    return resp.json();
-  }
+  const { h, download, uploadZip } = app;
 
   function describe(info) {
     const c = info.counts || {};
@@ -54,7 +31,7 @@
         await action();
       } catch (err) {
         status.className = "notice error";
-        status.textContent = err.message;
+        status.textContent = err.status === 403 ? "復元は、OrcaTalkが動いているPCからだけ行えます。" : err.message;
       } finally {
         busy = false;
         button.disabled = false;
@@ -78,12 +55,12 @@
       const file = fileInput.files?.[0];
       if (!file) return;
       try {
-        const info = await upload("/api/backup/inspect", file);
+        const info = await uploadZip("/api/backup/inspect", file);
         if (fileInput.files?.[0] !== file) return;
         const restoreBtn = h("button", { class: "btn-danger", type: "button" }, "今のデータと入れ替える");
         restoreBtn.addEventListener("click", () =>
           run(restoreBtn, "復元中...", async () => {
-            const res = await upload("/api/backup/restore", file);
+            const res = await uploadZip("/api/backup/restore", file);
             confirmBox.replaceChildren();
             fileInput.value = "";
             status.className = "notice";

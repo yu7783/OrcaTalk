@@ -21,26 +21,32 @@ def hint_label(text: str) -> QLabel:
 class BusyRunner(QObject):
     """Run one blocking hub call at a time without freezing the window.
 
-    ``owner`` is disabled meanwhile. Errors are shown in ``status``; results arrive in the
-    GUI thread.
+    ``owner`` is disabled meanwhile, unless ``block`` is off. Errors are shown in ``status``;
+    results arrive in the GUI thread.
     """
 
-    _finished = Signal(object, object, object)
+    _finished = Signal(object, object, object, object)
 
-    def __init__(self, owner: QWidget, status: QLabel) -> None:
+    def __init__(self, owner: QWidget, status: QLabel, *, block: bool = True) -> None:
         super().__init__(owner)
         self._owner = owner
         self._status = status
+        self._block = block
         self.busy = False
         self._finished.connect(self._finish)
 
     def run(
-        self, label: str, call: Callable[[], Any], on_done: Optional[Callable[[Any], None]] = None
+        self,
+        label: str,
+        call: Callable[[], Any],
+        on_done: Optional[Callable[[Any], None]] = None,
+        on_error: Optional[Callable[[Exception], None]] = None,
     ) -> None:
         if self.busy:
             return
         self.busy = True
-        self._owner.setEnabled(False)
+        if self._block:
+            self._owner.setEnabled(False)
         self._status.setStyleSheet(f"color: {TEXT_SUB}; font-size: 12px;")
         self._status.setText(label)
 
@@ -51,18 +57,27 @@ class BusyRunner(QObject):
             except Exception as exc:
                 error = exc
             try:
-                self._finished.emit(result, error, on_done)
+                self._finished.emit(result, error, on_done, on_error)
             except RuntimeError:
                 pass  # the window was destroyed meanwhile
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _finish(self, result: Any, error: Optional[Exception], on_done: Optional[Callable[[Any], None]]) -> None:
+    def _finish(
+        self,
+        result: Any,
+        error: Optional[Exception],
+        on_done: Optional[Callable[[Any], None]],
+        on_error: Optional[Callable[[Exception], None]],
+    ) -> None:
         self.busy = False
-        self._owner.setEnabled(True)
+        if self._block:
+            self._owner.setEnabled(True)
         if error is not None:
             self._status.setStyleSheet(f"color: {DANGER_RED}; font-size: 12px; font-weight: 700;")
             self._status.setText(str(error))
+            if on_error is not None:
+                on_error(error)
             return
         self._status.setText("")
         if on_done is not None:

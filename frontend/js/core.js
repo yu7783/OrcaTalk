@@ -93,6 +93,27 @@ window.OrcaApp = (() => {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
+  /** fetch() that throws the server's own explanation; `error.status` is the HTTP status. */
+  async function request(url, options) {
+    const resp = await fetch(url, options);
+    if (resp.ok) return resp;
+    const body = await resp.json().catch(() => ({}));
+    const error = new Error(typeof body.detail === "string" ? body.detail : `HTTP ${resp.status}`);
+    error.status = resp.status;
+    throw error;
+  }
+
+  async function download(url, options, fallbackName) {
+    const resp = await request(url, options);
+    const match = /filename\*=UTF-8''([^;]+)/.exec(resp.headers.get("Content-Disposition") || "");
+    downloadBlob(match ? decodeURIComponent(match[1]) : fallbackName, await resp.blob());
+  }
+
+  async function uploadZip(url, file) {
+    const headers = { "Content-Type": "application/zip" };
+    return (await request(url, { method: "POST", headers, body: file })).json();
+  }
+
   // ------------------------------------------------------------------
   // Tools menu (statistics, studio, backup, ...)
   // ------------------------------------------------------------------
@@ -156,6 +177,9 @@ window.OrcaApp = (() => {
     toast,
     openModal,
     downloadBlob,
+    request,
+    download,
+    uploadZip,
     decorateMessage,
     addMessageDecorator: (fn) => decorators.push(fn),
     registerTool: (tool) => tools.push({ order: 100, ...tool }),

@@ -149,6 +149,7 @@ _JSON_COLUMNS = {
     "messages": {"metadata_json": "object"},
     "social_events": {"detail_json": "object"},
     "schedules": {"slots_json": "array"},
+    "studio_projects": {"data_json": "object"},
 }
 _EMPTY_JSON = {"array": "[]", "object": "{}"}
 

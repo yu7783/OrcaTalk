@@ -202,6 +202,15 @@ class Database:
                     FOREIGN KEY(target_character_id) REFERENCES characters(id) ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS studio_projects (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT DEFAULT '',
+                    data_json TEXT DEFAULT '{}',
+                    revision INTEGER DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_messages_char_id
                     ON messages(character_id, id);
                 CREATE INDEX IF NOT EXISTS idx_lore_char_id

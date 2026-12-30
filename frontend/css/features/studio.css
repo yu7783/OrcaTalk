@@ -1,0 +1,262 @@
+/* Character studio */
+.studio-status {
+  flex: 1;
+  margin-left: 12px;
+  min-width: 0;
+}
+
+.studio-status.failed {
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.studio-label {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.studio-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.stack > .studio-check {
+  display: flex;
+}
+
+.modal-card.studio .modal-body > .muted {
+  margin-bottom: 10px;
+}
+
+.form-field + .studio-check {
+  margin-bottom: 10px;
+}
+
+.form-field .studio-letter {
+  width: 72px;
+}
+
+.form-field .studio-color {
+  width: 48px;
+  height: 36px;
+  padding: 3px;
+}
+
+.studio-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.form-field .studio-pair textarea {
+  min-height: 52px;
+}
+
+.studio-split {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.studio-people {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-people button:not(.btn-secondary) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.studio-people button:not(.btn-secondary) > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-people button.active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.studio-main h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+}
+
+.studio-remove {
+  justify-content: space-between;
+  margin-top: 22px;
+}
+
+.studio-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.studio-card summary {
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.studio-card-body {
+  padding: 4px 12px 12px;
+}
+
+.studio-card-body > .btn-danger {
+  display: block;
+}
+
+.studio-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 300px;
+}
+
+.studio-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-muted);
+}
+
+.studio-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+
+.studio-line.user {
+  align-items: flex-end;
+}
+
+.studio-line small {
+  color: var(--text-sub);
+  font-size: 11px;
+}
+
+.studio-line > div {
+  max-width: 80%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.studio-line.user > div {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.studio-composer {
+  display: flex;
+  gap: 8px;
+}
+
+.studio-composer input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.studio-draft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-draft > button:first-child {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text-main);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.studio-draft strong,
+.studio-draft small {
+  display: block;
+}
+
+.studio-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 12px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+@media (max-width: 720px) {
+  .studio-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .studio-people {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .studio-people > button {
+    flex-shrink: 0;
+    max-width: 170px;
+  }
+
+  .studio-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .studio-pair > button {
+    justify-self: end;
+  }
+
+  /* Smaller text makes iOS zoom into the field. */
+  .modal-card.studio input,
+  .modal-card.studio textarea,
+  .modal-card.studio select {
+    font-size: 16px;
+  }
+}

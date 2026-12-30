@@ -67,6 +67,10 @@ class OrcaRestClient:
                 "POST", path, content=body, headers={"Content-Type": "application/zip"}, timeout=600.0
             )
 
+    def call(self, method: str, path: str, body: Any = None, timeout: float = 60.0) -> dict[str, Any]:
+        """One JSON request, for features whose endpoints need no wrapper of their own."""
+        return self._req(method, path, timeout=timeout, **({} if body is None else {"json": body}))
+
     def bootstrap(self) -> dict[str, Any]:
         return self._req("GET", "/api/bootstrap")
 
