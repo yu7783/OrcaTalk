@@ -14,6 +14,7 @@ from typing import Callable
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import uvicorn
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from backend.main import create_app
@@ -33,6 +34,7 @@ class PCFeatureTestCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(self.root / "settings"))
         app = create_app(db_path=self.root / "data" / "pc.db", worlds_dir=self.root / "worlds")
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))

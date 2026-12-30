@@ -43,6 +43,7 @@ from pc_app.autostart import is_autostart_enabled, set_autostart_enabled
 from pc_app.features import TOOLS
 from pc_app.features.history import HistoryBrowser
 from pc_app.features.search import SearchPanel
+from pc_app.features.speech import SpeechPlayer
 from pc_app.icons import make_icon
 from pc_app.pairing_dialog import PairingDialog
 from pc_app.server_runner import get_lan_ips
@@ -223,6 +224,9 @@ class OrcaMainWindow(QMainWindow):
         self.setStyleSheet(SLIM_SCROLLBAR_QSS + MENU_QSS)
 
         self._build_ui()
+        self.speech = SpeechPlayer(self)
+        self.speech.current_changed.connect(self._mark_speaking)
+        self.speech.failed.connect(self._show_error_banner)
         self._setup_tray()
         self.bootstrap()
 
@@ -1308,11 +1312,18 @@ class OrcaMainWindow(QMainWindow):
         self._remove_empty_state()
         row = MessageBubbleRow(msg, char, grouped=grouped)
         row.save_to_rag_requested.connect(self._save_bubble_to_rag)
+        row.speak_requested.connect(self.speech.toggle)
+        if self.speech.current_id == row.msg_id:
+            row.set_speaking(True)
         row.attachment_open_requested.connect(self._open_attachment_viewer)
         row.attachment_save_requested.connect(self._save_attachment_as)
         self._bubble_widgets[int(msg["id"])] = row
         insert_pos = max(1, self.timeline_layout.count() - 1)
         self.timeline_layout.insertWidget(insert_pos, row)
+
+    def _mark_speaking(self, msg_id: int) -> None:
+        for row_id, row in self._bubble_widgets.items():
+            row.set_speaking(row_id == msg_id)
 
     def _open_attachment_viewer(self, att: dict[str, Any]) -> None:
         att_id = str(att.get("id") or "")
@@ -1701,6 +1712,7 @@ class OrcaMainWindow(QMainWindow):
             self.open_chat(cid)
 
     def open_chat(self, cid: int) -> None:
+        self.speech.stop()
         res = self.rest.activate_character(cid)
         self.state["active_character"] = res["character"]
         self.state["lore"] = res["lore"]

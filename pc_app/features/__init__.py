@@ -21,5 +21,6 @@ class Tool:
 
 TOOLS: tuple[Tool, ...] = (
     Tool("📊 トーク統計", "stats"),
+    Tool("🔊 読み上げ", "speech"),
     Tool("💾 バックアップ・書き出し", "backup"),
 )

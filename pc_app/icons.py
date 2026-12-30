@@ -127,7 +127,7 @@ def make_pixmap(name: str, color: str = "#FFFFFF", size: int = 18) -> QPixmap:
             p.setBrush(col)
         p.drawPath(path)
 
-    elif name == "mute":
+    elif name in ("mute", "speaker"):
         path = QPainterPath()
         path.moveTo(4, 9.5)
         path.lineTo(8, 9.5)
@@ -137,8 +137,16 @@ def make_pixmap(name: str, color: str = "#FFFFFF", size: int = 18) -> QPixmap:
         path.lineTo(4, 14.5)
         path.closeSubpath()
         p.drawPath(path)
-        p.drawLine(QPointF(16.5, 9), QPointF(21, 15))
-        p.drawLine(QPointF(21, 9), QPointF(16.5, 15))
+        if name == "mute":
+            p.drawLine(QPointF(16.5, 9), QPointF(21, 15))
+            p.drawLine(QPointF(21, 9), QPointF(16.5, 15))
+        else:
+            p.drawArc(QRectF(13, 8.5, 5, 7), -70 * 16, 140 * 16)
+            p.drawArc(QRectF(13, 5.5, 9, 13), -65 * 16, 130 * 16)
+
+    elif name == "stop":
+        p.setBrush(col)
+        p.drawRoundedRect(QRectF(6.5, 6.5, 11, 11), 2, 2)
 
     elif name == "trash":
         p.drawLine(QPointF(4.5, 6.5), QPointF(19.5, 6.5))
