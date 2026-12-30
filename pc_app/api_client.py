@@ -79,6 +79,13 @@ class OrcaRestClient:
     def get_messages_around(self, message_id: int) -> dict[str, Any]:
         return self._req("GET", "/api/messages/around", params={"message_id": message_id})
 
+    def get_stats(self, start: Optional[str] = None, character_id: Optional[int] = None) -> dict[str, Any]:
+        params = {"from": start, "character_id": character_id}
+        return self._req("GET", "/api/stats", params={k: v for k, v in params.items() if v is not None})
+
+    def get_year_stats(self, year: int) -> dict[str, Any]:
+        return self._req("GET", f"/api/stats/year/{year}")
+
     def search_messages(self, q: str, before_id: Optional[int] = None) -> dict[str, Any]:
         params: dict[str, Any] = {"q": q}
         if before_id is not None:

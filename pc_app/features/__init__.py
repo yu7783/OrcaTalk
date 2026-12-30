@@ -19,4 +19,7 @@ class Tool:
         import_module(f"{__name__}.{self.module}").open_dialog(window)
 
 
-TOOLS: tuple[Tool, ...] = (Tool("💾 バックアップ・書き出し", "backup"),)
+TOOLS: tuple[Tool, ...] = (
+    Tool("📊 トーク統計", "stats"),
+    Tool("💾 バックアップ・書き出し", "backup"),
+)
