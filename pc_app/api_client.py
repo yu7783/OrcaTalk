@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+from pathlib import Path
 from typing import Any, Optional
 
 import httpx
@@ -41,6 +43,29 @@ class OrcaRestClient:
                 _error_detail(resp), request=resp.request, response=resp
             )
         return resp.json()
+
+    def download(self, method: str, path: str, dest: Path, **kwargs: Any) -> None:
+        """Save a response to ``dest``, which is only replaced once the download is complete."""
+        part = dest.with_name(dest.name + ".part")
+        try:
+            with self._client.stream(method, path, timeout=600.0, **kwargs) as resp:
+                if resp.is_error:
+                    resp.read()
+                    raise httpx.HTTPStatusError(
+                        _error_detail(resp), request=resp.request, response=resp
+                    )
+                with part.open("wb") as out:
+                    for chunk in resp.iter_bytes():
+                        out.write(chunk)
+            os.replace(part, dest)
+        finally:
+            part.unlink(missing_ok=True)
+
+    def upload(self, path: str, source: Path) -> dict[str, Any]:
+        with source.open("rb") as body:
+            return self._req(
+                "POST", path, content=body, headers={"Content-Type": "application/zip"}, timeout=600.0
+            )
 
     def bootstrap(self) -> dict[str, Any]:
         return self._req("GET", "/api/bootstrap")

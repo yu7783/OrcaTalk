@@ -87,3 +87,18 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+.stack > * + * {
+  margin-top: 10px;
+}
+
+.modal-body select {
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 13px;
+}

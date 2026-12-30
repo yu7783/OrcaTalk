@@ -7,6 +7,7 @@ const STATIC_ASSETS = [
   "/js/sound.js",
   "/js/settings.js",
   "/js/world_store.js",
+  "/js/features/backup.js",
   "/js/app.js",
   "/manifest.json",
   "/icons/icon.svg"

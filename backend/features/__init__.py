@@ -17,10 +17,10 @@ if TYPE_CHECKING:
     from backend.database import Database
     from backend.world_store import WorldStore
 
-_MODULES: tuple[str, ...] = ()
+_MODULES: tuple[str, ...] = ("backup",)
 
 # Endpoints that replace data on this PC: paired phones may not call them.
-LOCAL_ONLY_PREFIXES: tuple[str, ...] = ()
+LOCAL_ONLY_PREFIXES: tuple[str, ...] = ("/api/backup/restore", "/api/backup/inspect")
 
 
 @dataclass(frozen=True)

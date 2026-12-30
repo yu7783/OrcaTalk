@@ -578,7 +578,10 @@
         applyStatus(data.status);
         renderStatusUI();
         if (data.debug_logs) state.debugLogs = data.debug_logs;
-        resync().catch(() => {});
+        // After a backup was restored nothing shown here is current any more.
+        const replaced = state.dataEpoch !== undefined && state.dataEpoch !== data.data_epoch;
+        state.dataEpoch = data.data_epoch;
+        (replaced ? bootstrap() : resync()).catch(() => {});
       } else if (data.type === "message" && data.message) {
         const m = data.message;
         const target = state.characters.find((c) => c.id === m.character_id);

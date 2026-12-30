@@ -209,6 +209,7 @@ class OrcaMainWindow(QMainWindow):
         self._bubble_widgets: dict[int, MessageBubbleRow] = {}
         self._empty_state_widget: Optional[QWidget] = None
         self._sound_enabled = True
+        self._data_epoch: Optional[int] = None
         self._settings_dialog: Optional[SettingsDialog] = None
         self._lan_ip_str = "PCのIPアドレス"
 
@@ -1422,7 +1423,14 @@ class OrcaMainWindow(QMainWindow):
                 self._render_remote_status()
             if data.get("debug_logs"):
                 self.state["debug_logs"] = data["debug_logs"]
-            self._resync_after_connect()
+            epoch, self._data_epoch = self._data_epoch, data.get("data_epoch")
+            if epoch is not None and epoch != self._data_epoch:
+                try:
+                    self.bootstrap()  # a backup was restored: nothing here is current any more
+                except Exception as exc:
+                    self._show_error_banner(str(exc))
+            else:
+                self._resync_after_connect()
 
         elif ev_type == "remote_updated":
             if data.get("remote"):

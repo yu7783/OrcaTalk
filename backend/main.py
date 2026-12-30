@@ -44,6 +44,7 @@ from backend.world_store import WorldStore
 # Pydantic request schemas
 # ------------------------------------------------------------------
 MAX_MESSAGE_CHARS = 4000
+_PAUSED_MESSAGE = "データを復元中です。少し待ってからもう一度試してください。"
 
 
 class SendMessageRequest(BaseModel):
@@ -297,6 +298,8 @@ def create_app(db_path: Path | str = DB_PATH, worlds_dir: Path | str = WORLDS_DI
         path = request.url.path
         if not path.startswith("/api/"):
             return await call_next(request)
+        if engine.is_paused and request.method != "GET" and not path.startswith("/api/backup"):
+            return JSONResponse(status_code=503, content={"detail": _PAUSED_MESSAGE})
         if path in ("/api/health", "/api/pair/claim", "/api/pair/quick-claim"):
             return await call_next(request)
 
@@ -346,6 +349,7 @@ def create_app(db_path: Path | str = DB_PATH, worlds_dir: Path | str = WORLDS_DI
             await websocket.send_json(
                 {
                     "type": "init_state",
+                    "data_epoch": engine.data_epoch,
                     "character_id": active_char["id"],
                     "active_character": active_char,
                     "characters": db.list_character_summaries(engine.typing_state),
@@ -371,6 +375,9 @@ def create_app(db_path: Path | str = DB_PATH, worlds_dir: Path | str = WORLDS_DI
                 elif msg_type == "send_message":
                     text = str(data.get("text") or "").strip()
                     if not text:
+                        continue
+                    if engine.is_paused:
+                        await websocket.send_json({"type": "error", "message": _PAUSED_MESSAGE})
                         continue
                     if len(text) > MAX_MESSAGE_CHARS:
                         await websocket.send_json(

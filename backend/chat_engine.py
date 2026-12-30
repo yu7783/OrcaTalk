@@ -7,8 +7,9 @@ import random
 import re
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
-from typing import Any, Callable, Optional
+from typing import Any, AsyncIterator, Callable, Optional
 
 from fastapi import WebSocket
 
@@ -268,6 +269,15 @@ class ConnectionManager:
         for ws in dead:
             self.disconnect(ws)
 
+    async def close_all(self) -> None:
+        """Drop every client. They reconnect on their own and fetch the current state."""
+        for ws in list(self.active_connections):
+            self.disconnect(ws)
+            try:
+                await ws.close(code=1012)
+            except Exception:
+                pass
+
 
 class ChatEngine:
     """Central coordinator for passive read-lag/batching, streaming bubbles, and proactive chat."""
@@ -310,6 +320,8 @@ class ChatEngine:
         self._group_aftertalk_tasks: dict[int, asyncio.Task[None]] = {}
         self._boost_spoken_order: deque[int] = deque(maxlen=64)
         self._boost_kickoff_task: Optional[asyncio.Task[None]] = None
+        self.is_paused = False
+        self.data_epoch = 0  # changes when all data was replaced, so clients reload everything
         self.attachment_store = AttachmentStore(self.db.db_path.parent / "attachments")
 
     def _read_attachment_excerpt(self, att_id: str) -> Optional[str]:
@@ -428,6 +440,31 @@ class ChatEngine:
         self._phase[character_id] = "idle"
         self._read_deadline.pop(character_id, None)
         self._read_base_delay.pop(character_id, None)
+
+    @asynccontextmanager
+    async def paused(self) -> AsyncIterator[None]:
+        """Stop every reply and background generation while all data is being replaced."""
+        self.is_paused = True
+        try:
+            tasks = [
+                *self._pending_read_tasks.values(),
+                *self._social_callback_tasks.values(),
+                *self._group_aftertalk_tasks.values(),
+                *([self._boost_kickoff_task] if self._boost_kickoff_task else []),
+            ]
+            await self.cancel_pending_tasks()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            deadline = time.monotonic() + 10
+            while self.generation_queue.active_count or any(self._proactive_active.values()):
+                if time.monotonic() > deadline:
+                    raise RuntimeError("生成処理を止められませんでした。少し待ってからもう一度試してください。")
+                await asyncio.sleep(0.05)
+            yield
+            self._boost_spoken_order.clear()
+            self.typing_state.clear()
+            self.data_epoch += 1
+        finally:
+            self.is_paused = False
 
     def get_boost_state(
         self, settings: dict[str, Any], now: Optional[datetime] = None
@@ -1837,6 +1874,8 @@ class ChatEngine:
         try:
             while True:
                 await asyncio.sleep(5)
+                if self.is_paused:
+                    continue
                 try:
                     settings = self.db.get_settings()
                     now = datetime.now()
@@ -2489,6 +2528,8 @@ class ChatEngine:
                 "proactive_manual" if manual else ("boost" if boost_mode else "proactive")
             )
             interrupt_ev = self._get_interrupt_event(character_id)
+            if self.is_paused:
+                return []
             interrupt_ev.clear()
             self._proactive_active[character_id] = True
             try:
@@ -2640,6 +2681,8 @@ class ChatEngine:
             )
 
             interrupt_ev = self._get_interrupt_event(target_cid)
+            if self.is_paused:
+                return []
             interrupt_ev.clear()
             self._proactive_active[target_cid] = True
             try:
