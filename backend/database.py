@@ -1196,6 +1196,32 @@ class Database:
             )
         return found
 
+    def get_unnoticed_reactions(self, character_id: int) -> list[dict[str, Any]]:
+        """The user's reactions in a chat that no reply has taken into account yet."""
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT r.message_id, r.emoji, m.content, c.name AS sender_name
+                FROM messages m
+                JOIN message_reactions r ON r.message_id = m.id
+                LEFT JOIN characters c ON c.id = m.sender_character_id
+                WHERE m.character_id = ? AND r.reactor_id = 0 AND r.noticed = 0
+                ORDER BY r.created_at
+                """,
+                (character_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def mark_reactions_noticed(self, reactions: list[dict[str, Any]]) -> None:
+        with self._lock, self._connect() as conn:
+            conn.executemany(
+                """
+                UPDATE message_reactions SET noticed = 1
+                WHERE message_id = :message_id AND reactor_id = 0 AND emoji = :emoji
+                """,
+                reactions,
+            )
+
     def set_reaction(self, message_id: int, reactor_id: int, emoji: str) -> list[dict[str, Any]]:
         """Set, replace or (with an empty ``emoji``) remove a reaction; returns what is there now."""
         with self._lock, self._connect() as conn:

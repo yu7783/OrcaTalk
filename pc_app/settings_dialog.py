@@ -156,6 +156,7 @@ class SettingsDialog(QDialog):
         form = QFormLayout(pro_group)
         form.setSpacing(9)
         self._pro_enabled = QCheckBox("自発メッセージを有効にする")
+        self._stamps_enabled = QCheckBox("キャラがスタンプとリアクションを使う")
         self._rally_min = QSpinBox()
         self._rally_min.setRange(1, 60)
         self._pro_interval = QSpinBox()
@@ -181,6 +182,7 @@ class SettingsDialog(QDialog):
         self._prob_follow.setSingleStep(0.01)
 
         form.addRow(self._pro_enabled)
+        form.addRow(self._stamps_enabled)
         form.addRow("ラリー判定ウィンドウ（分）:", self._rally_min)
         form.addRow("自発チェック間隔（秒）:", self._pro_interval)
         form.addRow("クールダウン（分）:", self._pro_cooldown)
@@ -214,6 +216,7 @@ class SettingsDialog(QDialog):
 
         s = self.state.get("settings") or {}
         self._pro_enabled.setChecked(bool(s.get("proactive_enabled", True)))
+        self._stamps_enabled.setChecked(bool(s.get("stamps_enabled", True)))
         self._rally_min.setValue(int(s.get("rally_window_minutes", 10)))
         interval_sec = s.get("proactive_check_interval_seconds")
         if interval_sec is None:
@@ -309,6 +312,7 @@ class SettingsDialog(QDialog):
         res = self.rest.update_settings(
             {
                 "proactive_enabled": self._pro_enabled.isChecked(),
+                "stamps_enabled": self._stamps_enabled.isChecked(),
                 "rally_window_minutes": self._rally_min.value(),
                 "proactive_check_interval_seconds": interval_sec,
                 "proactive_check_interval_minutes": round(interval_sec / 60.0, 2),

@@ -48,6 +48,8 @@ DEFAULT_SETTINGS = {
     # Safe text attachments
     "attachments_enabled": True,
     "attachment_max_chars": 3000,
+    # Characters may send stamps and react to messages
+    "stamps_enabled": True,
     # Cross-character social consultation & relay
     "cross_char_interaction_enabled": True,
     "social_callback_delay_seconds": 45,

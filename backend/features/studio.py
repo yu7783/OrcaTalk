@@ -318,7 +318,7 @@ async def preview_reply(ctx: FeatureContext, req: PreviewRequest) -> list[dict[s
         for n, t in enumerate(req.history[-_PREVIEW_HISTORY:], 1)
     ]
     engine = ctx.engine
-    settings = {**ctx.db.get_settings(), "attachments_enabled": False, "rag_use_embeddings": False}
+    settings = {**ctx.db.get_settings(), "attachments_enabled": False, "stamps_enabled": False, "rag_use_embeddings": False}
     if members:
         settings["max_tokens"] = max(int(settings.get("max_tokens", 256)), 512)
     await engine.llm_client.detect_n_ctx(settings)

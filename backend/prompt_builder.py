@@ -11,6 +11,7 @@ from backend.config import DEFAULT_TOPIC_SEEDS
 from backend.llm_client import reserve_output_tokens
 from backend.rag import _cosine_counter, _normalize, extract_ngrams, retrieve_dual_rag
 from backend.schedule import ScheduleContext
+from backend.stamps import STAMPS, directive_guide, stamp_of
 
 
 CASUAL_CHAT_SEEDS = [
@@ -62,6 +63,8 @@ def _extract_recent_topic_hints(
     seen_snippets: set[str] = set()
 
     for msg in reversed(history[-14:]):
+        if stamp_of(msg):
+            continue
         meta = msg.get("metadata") or {}
         seed = (meta.get("topic_seed") or "").strip()
         if seed:
@@ -720,6 +723,7 @@ async def build_chat_messages(
     group_memories: Optional[list[dict[str, Any]]] = None,
     attachment_excerpt_fn: Optional[Callable[[str], Optional[str]]] = None,
     social_events: Optional[list[dict[str, Any]]] = None,
+    user_reactions: Optional[list[dict[str, Any]]] = None,
     social_report_event: Optional[dict[str, Any]] = None,
     proactive_consult_seed: Optional[dict[str, Any]] = None,
 ) -> tuple[list[dict[str, str]], list[dict[str, Any]], Optional[str]]:
@@ -731,7 +735,7 @@ async def build_chat_messages(
 
     # Build sharply focused RAG query & inspect recent topic hints for anti-repetition
     recent_user_texts = [
-        m["content"] for m in history[-6:] if m.get("role") == "user"
+        m["content"] for m in history[-6:] if m.get("role") == "user" and not stamp_of(m)
     ]
     used_seeds, recent_snippets = _extract_recent_topic_hints(history)
     topic_seed: Optional[str] = None
@@ -773,7 +777,7 @@ async def build_chat_messages(
         recent_asst_lines = [
             " ".join((m.get("content") or "").splitlines()).strip()
             for m in history[-6:]
-            if m.get("role") == "assistant" and (m.get("content") or "").strip()
+            if m.get("role") == "assistant" and (m.get("content") or "").strip() and not stamp_of(m)
         ]
         if recent_asst_lines and random.random() < 0.55:
             last_asst = recent_asst_lines[-1][:60]
@@ -898,6 +902,10 @@ async def build_chat_messages(
         "毎回同じ定番ネタに固定せず、キャラの日常・興味・時間帯・会話の流れからAI自身が新しい話題・感想・素朴な質問を自由に考えて広げること。"
     )
 
+    stamps_enabled = bool(settings.get("stamps_enabled", True))
+    if stamps_enabled:
+        sections.append(directive_guide(is_group))
+
     system_prompt = "\n\n".join(sections)
     openai_messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
 
@@ -922,6 +930,13 @@ async def build_chat_messages(
         if isinstance(att, dict) and att.get("filename"):
             att_summary = (att.get("summary") or "テキスト資料").strip()
             content = f"（添付ファイル「{att['filename']}」を送信済み：{att_summary}）"
+        elif stamp := stamp_of(msg):
+            # The character's own stamps look like the directive it writes to send one.
+            content = (
+                f"[STAMP:{stamp}]"
+                if stamps_enabled and role == "assistant"
+                else f"（スタンプ「{STAMPS[stamp]}」を送信）"
+            )
         else:
             content = (msg.get("content") or "").strip()
         if role not in ("user", "assistant") or not content:
@@ -1041,6 +1056,16 @@ async def build_chat_messages(
         context_lines.append(
             f"相手が立て続けに{batched_user_count}件メッセージを送ってきたので、すべての内容に目を通した上でまとめて自然に返答すること。"
         )
+    if user_reactions:
+        lines = []
+        for r in user_reactions[-4:]:
+            text = " ".join(r["content"].split())
+            owner = f"{r['sender_name']}の" if r.get("sender_name") else ""
+            lines.append(f"- {owner}「{text[:40] + '…' if len(text) > 40 else text}」に {r['emoji']}")
+        context_lines.append(
+            "相手があなたの発言に付けたリアクション（受け取った前提で会話を続ける。触れるなら一言だけ自然に）:\n"
+            + "\n".join(lines)
+        )
     if not proactive_mode and is_group:
         context_lines.append(
             f"グループ会話方針: 全員が順番に{user_name}へ返事するだけでなく、直前の他メンバーの発言にツッコミ・同意・からかい・質問を返しながらキャラ同士の掛け合いを盛んに展開すること（計4〜6吹き出し、{user_name}役の発言禁止）。"
@@ -1126,7 +1151,8 @@ async def build_chat_messages(
 
     # Gated attachment directive cue (only when file/document intent or initial proactive topic)
     if settings.get("attachments_enabled", True):
-        latest_u = recent_user_texts[-1].strip() if recent_user_texts else ""
+        latest_msg = next((m for m in reversed(history[-6:]) if m.get("role") == "user"), None)
+        latest_u = latest_msg["content"].strip() if latest_msg and not stamp_of(latest_msg) else ""
         is_hint, is_explicit, pref_ext = detect_attachment_intent(latest_u)
         if not proactive_mode and is_explicit:
             context_lines.append(
