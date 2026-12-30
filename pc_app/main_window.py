@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 
 from pc_app.api_client import OrcaRestClient, WebSocketWorker
 from pc_app.autostart import is_autostart_enabled, set_autostart_enabled
+from pc_app.features import TOOLS
 from pc_app.icons import make_icon
 from pc_app.pairing_dialog import PairingDialog
 from pc_app.server_runner import get_lan_ips
@@ -175,6 +176,7 @@ class OrcaMainWindow(QMainWindow):
     """Native PC OrcaTalk application window."""
 
     _llm_status_signal = Signal(dict)
+    hub_event = Signal(dict)  # every hub event, after the window itself has handled it
 
     def __init__(
         self,
@@ -297,12 +299,7 @@ class OrcaMainWindow(QMainWindow):
         brand_lay.addWidget(brand_lbl)
         brand_lay.addStretch(1)
 
-        self.btn_world_store = QPushButton("🌐")
-        self.btn_world_store.setFixedSize(32, 32)
-        self.btn_world_store.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_world_store.setToolTip("ワールド＆キャラを追加 (World Store)")
-        self.btn_world_store.setStyleSheet(
-            """
+        emoji_btn_css = """
             QPushButton {
                 background: rgba(255, 255, 255, 0.22);
                 border: 1px solid rgba(255, 255, 255, 0.35);
@@ -313,10 +310,22 @@ class OrcaMainWindow(QMainWindow):
             QPushButton:hover {
                 background: rgba(255, 255, 255, 0.34);
             }
-            """
-        )
+        """
+        self.btn_world_store = QPushButton("🌐")
+        self.btn_world_store.setFixedSize(32, 32)
+        self.btn_world_store.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_world_store.setToolTip("ワールド＆キャラを追加 (World Store)")
+        self.btn_world_store.setStyleSheet(emoji_btn_css)
         self.btn_world_store.clicked.connect(self._open_world_store)
         brand_lay.addWidget(self.btn_world_store)
+
+        self.btn_tools = QPushButton("🧰")
+        self.btn_tools.setFixedSize(32, 32)
+        self.btn_tools.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_tools.setToolTip("ツール")
+        self.btn_tools.setStyleSheet(emoji_btn_css)
+        self.btn_tools.clicked.connect(self._open_tools_menu)
+        brand_lay.addWidget(self.btn_tools)
 
         self.btn_add_menu = QPushButton()
         self.btn_add_menu.setIcon(make_icon("plus", "#FFFFFF", 16))
@@ -951,6 +960,12 @@ class OrcaMainWindow(QMainWindow):
         dlg.installed_changed.connect(lambda _res: self.bootstrap())
         dlg.exec()
 
+    def _open_tools_menu(self) -> None:
+        menu = QMenu(self)
+        for tool in TOOLS:
+            menu.addAction(tool.label).triggered.connect(lambda _=False, t=tool: t.open(self))
+        menu.exec(self.btn_tools.mapToGlobal(QPoint(0, self.btn_tools.height() + 4)))
+
     def _open_add_menu(self) -> None:
         menu = QMenu(self)
         act_store = menu.addAction(make_icon("star", "#2563EB", 14), "🌐 ワールド＆キャラを追加 (Store)")
@@ -1559,6 +1574,8 @@ class OrcaMainWindow(QMainWindow):
             if err_cid is None or int(err_cid) == active_id:
                 self.typing_row.stop()
             self._show_error_banner(str(data.get("message") or "").strip())
+
+        self.hub_event.emit(data)
 
     def _apply_status(self, status: Optional[dict[str, Any]]) -> None:
         """Apply a live status event, which describes the hub's active character."""

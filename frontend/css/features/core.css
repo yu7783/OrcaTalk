@@ -1,0 +1,89 @@
+/* Shared pieces for feature modules: tools menu, form rows, notices */
+.tools-menu {
+  position: fixed;
+  z-index: 55;
+  width: 250px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+}
+
+.tools-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tools-menu-item:hover,
+.tools-menu-item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.tools-menu-icon {
+  font-size: 18px;
+}
+
+.tools-menu-item strong {
+  display: block;
+  font-size: 13px;
+}
+
+.tools-menu-item small {
+  color: var(--text-sub);
+  font-size: 11px;
+}
+
+.modal-card.compact {
+  width: min(560px, 100%);
+  height: auto;
+  max-height: 88dvh;
+}
+
+.notice {
+  padding: 10px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--text-main);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.notice.warn {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.notice.error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.muted {
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.modal-body button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.modal-body :focus-visible,
+.tools-menu :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

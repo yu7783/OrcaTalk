@@ -44,13 +44,9 @@
     toastContainer: document.getElementById("toast-container"),
   };
 
-  function showToast(msg) {
-    const el = document.createElement("div");
-    el.className = "toast";
-    el.textContent = msg;
-    dom.toastContainer.appendChild(el);
-    setTimeout(() => el.remove(), 2600);
-  }
+  const hub = window.OrcaApp;
+
+  const showToast = (msg) => hub.toast(msg);
 
   async function api(url, options = {}) {
     const resp = await fetch(url, {
@@ -404,6 +400,7 @@
     wrap.append(bubble, meta);
     col.appendChild(wrap);
     row.appendChild(col);
+    hub.decorateMessage(msg, { row, col, wrap, bubble, meta });
     return row;
   }
 
@@ -659,6 +656,7 @@
         setTyping(false);
         showToast(data.message || "エラーが発生しました");
       }
+      hub.emit(`ws:${data.type}`, data);
     };
 
     ws.onclose = () => {
@@ -786,6 +784,7 @@
     renderAllMessages();
     setTyping(Boolean(res.status?.typing));
     closeMobileSidebar();
+    hub.emit("chat:opened", res.character);
   }
 
   async function createNewCharacter() {
@@ -946,6 +945,18 @@
   }
 
   async function init() {
+    Object.assign(hub, {
+      state,
+      dom,
+      api,
+      bootstrap,
+      applyAvatar,
+      formatTime,
+      refreshCharacters,
+      refreshLore,
+      openChat: activateCharacter,
+      closeMobileSidebar,
+    });
     updateSoundIcon();
     bindEvents();
     window.OrcaSettings.init(state, {

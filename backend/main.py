@@ -26,9 +26,11 @@ from backend.config import (
     DEFAULT_WORLD_SOCIAL,
     FRONTEND_DIR,
     PRESET_CHARACTERS,
+    WORLDS_DIR,
 )
 from backend.database import Database
 from backend.discovery import LanDiscoveryServer, build_discovery_payload
+from backend.features import LOCAL_ONLY_PREFIXES, FeatureContext, build_feature_routers
 from backend.llm_client import LLMClient
 from backend.qr_gen import render_qr_png_bytes
 from backend.rag import retrieve_lore
@@ -208,10 +210,10 @@ def _extract_bearer(headers: Any) -> Optional[str]:
     return None
 
 
-def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
+def create_app(db_path: Path | str = DB_PATH, worlds_dir: Path | str = WORLDS_DIR) -> FastAPI:
     db = Database(db_path)
     register_world_social_data(DEFAULT_WORLD_SOCIAL)
-    world_store = WorldStore()
+    world_store = WorldStore(Path(worlds_dir))
     llm_client = LLMClient()
     ws_manager = ConnectionManager()
     engine = ChatEngine(db=db, llm_client=llm_client, ws_manager=ws_manager)
@@ -306,6 +308,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             path.startswith("/api/pair/create")
             or path.startswith("/api/pair/devices")
             or path.startswith("/api/remote/")
+            or path.startswith(LOCAL_ONLY_PREFIXES)
         ):
             if not is_local:
                 return JSONResponse(
@@ -930,6 +933,11 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         st = remote_mgr.get_status(db.get_settings())
         await _broadcast_remote_status()
         return {"ok": True, "remote": st}
+
+    for router in build_feature_routers(
+        FeatureContext(db=db, engine=engine, ws_manager=ws_manager, world_store=world_store)
+    ):
+        app.include_router(router)
 
     # ------------------------------------------------------------------
     # Frontend & PWA Static Serving
