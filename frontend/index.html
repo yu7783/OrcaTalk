@@ -11,6 +11,12 @@
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/features/core.css" />
+  <link rel="stylesheet" href="/css/features/search.css" />
+  <link rel="stylesheet" href="/css/features/stats.css" />
+  <link rel="stylesheet" href="/css/features/speech.css" />
+  <link rel="stylesheet" href="/css/features/studio.css" />
+  <link rel="stylesheet" href="/css/features/stamps.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,6 +30,9 @@
         <div class="sidebar-header-actions">
           <button id="btn-world-store-open" class="icon-btn" title="ワールド・キャラ追加 (Store)" aria-label="ワールド・キャラ追加">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </button>
+          <button id="btn-tools-open" class="icon-btn" title="ツール" aria-label="ツール" aria-haspopup="menu" aria-expanded="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           </button>
           <button id="btn-new-char-quick" class="icon-btn" title="新規キャラ追加" aria-label="新規キャラ追加">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -103,6 +112,8 @@
         </div>
       </section>
 
+      <button id="btn-return-latest" class="return-latest hidden" type="button">↓ 最新へ戻る</button>
+
       <!-- Composer -->
       <footer class="chat-composer">
         <textarea
@@ -172,9 +183,17 @@
 
   <div id="toast-container" class="toast-container"></div>
 
+  <script src="/js/core.js"></script>
   <script src="/js/sound.js"></script>
   <script src="/js/settings.js"></script>
   <script src="/js/world_store.js"></script>
+  <script src="/js/features/search.js"></script>
+  <script src="/js/features/charts.js"></script>
+  <script src="/js/features/stats.js"></script>
+  <script src="/js/features/speech.js"></script>
+  <script src="/js/features/stamps.js"></script>
+  <script src="/js/features/studio.js"></script>
+  <script src="/js/features/backup.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

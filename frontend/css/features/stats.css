@@ -1,0 +1,262 @@
+/* Talk statistics. Both series colours and the ramp were checked for colour-blind readers. */
+.stats {
+  --series-a: #0090ad;
+  --series-b: #e8652a;
+}
+
+.stats.loading {
+  opacity: 0.5;
+}
+
+.stats-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.stats-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.stats-tile {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.stats-tile span,
+.stats-tile small {
+  display: block;
+  color: var(--text-sub);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.stats-tile strong {
+  display: block;
+  margin: 2px 0;
+  color: var(--text-strong);
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.stats-hero {
+  margin-bottom: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  text-align: center;
+}
+
+.stats-hero strong {
+  display: block;
+  color: var(--text-strong);
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.stats .panel-card {
+  background: var(--surface);
+}
+
+.chart {
+  position: relative;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-grid,
+.chart-axis {
+  stroke: #e8edf3;
+  stroke-width: 1;
+}
+
+.chart-axis {
+  stroke: var(--border);
+}
+
+.chart-tick {
+  fill: var(--text-sub);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-hit {
+  fill: transparent;
+}
+
+.chart-col:hover .chart-hit {
+  fill: rgba(100, 116, 139, 0.1);
+}
+
+.series-a {
+  fill: var(--series-a);
+  background: var(--series-a);
+}
+
+.series-b {
+  fill: var(--series-b);
+  background: var(--series-b);
+}
+
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 8px;
+  color: var(--text-sub);
+  font-size: 11.5px;
+}
+
+.chart + .chart-legend {
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 3px;
+}
+
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--text-strong);
+  color: #fff;
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.heat {
+  display: grid;
+  grid-template-columns: 22px repeat(24, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.heat-day,
+.heat-hour {
+  color: var(--text-sub);
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.heat-hour {
+  grid-column: span 6;
+}
+
+.heat-cell {
+  height: 20px;
+  border-radius: 3px;
+}
+
+.heat-scale {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.heat-scale .heat-cell {
+  width: 14px;
+  height: 12px;
+}
+
+.heat-0 { background: #f1f5f9; }
+.heat-1 { background: #a9d6df; }
+.heat-2 { background: #72bac8; }
+.heat-3 { background: #3c9cb1; }
+.heat-4 { background: #17748a; }
+.heat-5 { background: #0c4554; }
+
+.bars {
+  list-style: none;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: 26px minmax(60px, 110px) 1fr 52px;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 0;
+  font-size: 12.5px;
+}
+
+.bars .avatar-circle {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+}
+
+.bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar {
+  display: block;
+  height: 12px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+}
+
+.bar-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats details {
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.stats summary {
+  color: var(--accent-dark);
+  cursor: pointer;
+}
+
+.stats-table-scroll {
+  max-height: 260px;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+.chart-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-table th,
+.chart-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.chart-table th:first-child {
+  text-align: left;
+}
+
+.chart-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--text-sub);
+}

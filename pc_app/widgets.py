@@ -19,6 +19,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from backend.stamps import stamp_of
+from pc_app.features.speech import can_speak
+from pc_app.features.stamps import ReactionBar, own_reaction, reaction_menu, stamp_pixmap
 from pc_app.icons import make_icon, make_pixmap
 from pc_app.theme import (
     BORDER_SUBTLE,
@@ -295,6 +298,8 @@ class MessageBubbleRow(QWidget):
     save_to_rag_requested = Signal(dict)
     attachment_open_requested = Signal(dict)
     attachment_save_requested = Signal(dict)
+    speak_requested = Signal(dict)
+    reaction_requested = Signal(int, str)  # message id, emoji ("" removes it)
 
     def __init__(
         self,
@@ -306,10 +311,13 @@ class MessageBubbleRow(QWidget):
         super().__init__(parent)
         self.message = dict(message)
         self.msg_id = int(message["id"])
+        self.speak_btn: Optional[QPushButton] = None
         self.setStyleSheet("background: transparent; border: none;")
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_context_menu)
         is_user = message.get("role") == "user"
+        stamp = stamp_of(message)
+        self.reactions = ReactionBar(self.message, self._react)
 
         root = QHBoxLayout(self)
         root.setContentsMargins(12, 3, 12, 3)
@@ -337,8 +345,15 @@ class MessageBubbleRow(QWidget):
             meta_col.addWidget(time_label)
             root.addLayout(meta_col)
 
-            bubble = self._make_bubble_frame(message["content"], is_user=True, grouped=False)
-            root.addWidget(bubble)
+            if stamp:
+                bubble: QWidget = self._make_stamp(stamp, message["content"])
+            else:
+                bubble = self._make_bubble_frame(message["content"], is_user=True, grouped=False)
+            own_col = QVBoxLayout()
+            own_col.setSpacing(3)
+            own_col.addWidget(bubble, alignment=Qt.AlignmentFlag.AlignRight)
+            own_col.addWidget(self.reactions, alignment=Qt.AlignmentFlag.AlignRight)
+            root.addLayout(own_col)
         else:
             speaker_char = character
             if message.get("sender_name"):
@@ -374,6 +389,8 @@ class MessageBubbleRow(QWidget):
             att = (message.get("metadata") or {}).get("attachment")
             if isinstance(att, dict) and att.get("id") and att.get("filename"):
                 bubble = self._make_attachment_frame(att, grouped=grouped)
+            elif stamp:
+                bubble = self._make_stamp(stamp, message["content"])
             else:
                 bubble = self._make_bubble_frame(message["content"], is_user=False, grouped=grouped)
             bubble_row.addWidget(bubble)
@@ -387,8 +404,7 @@ class MessageBubbleRow(QWidget):
             rag_btn.setIconSize(QSize(11, 11))
             rag_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             rag_btn.setToolTip("この発言を背景知識(RAG)に保存")
-            rag_btn.setStyleSheet(
-                f"""
+            action_css = f"""
                 QPushButton {{
                     border: none;
                     background: transparent;
@@ -403,7 +419,7 @@ class MessageBubbleRow(QWidget):
                     background: {ACCENT_SOFT};
                 }}
                 """
-            )
+            rag_btn.setStyleSheet(action_css)
             rag_btn.clicked.connect(lambda: self.save_to_rag_requested.emit(self.message))
 
             time_label = QLabel(_format_hhmm(message.get("created_at", "")))
@@ -411,13 +427,73 @@ class MessageBubbleRow(QWidget):
                 f"background: transparent; border: none; color: {TEXT_SUB}; font-size: 10px;"
             )
 
-            meta_col.addWidget(rag_btn)
+            actions = QHBoxLayout()
+            actions.setSpacing(0)
+            if stamp:
+                rag_btn.deleteLater()  # there is nothing to remember in a picture
+            else:
+                actions.addWidget(rag_btn)
+            if can_speak(message):
+                self.speak_btn = QPushButton()
+                self.speak_btn.setIconSize(QSize(13, 13))
+                self.speak_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                self.speak_btn.setStyleSheet(action_css)
+                self.speak_btn.clicked.connect(lambda: self.speak_requested.emit(self.message))
+                self.set_speaking(False)
+                actions.addWidget(self.speak_btn)
+            self.react_btn = QPushButton("☺")
+            self.react_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.react_btn.setToolTip("リアクション")
+            self.react_btn.setAccessibleName("リアクション")
+            self.react_btn.setStyleSheet(action_css.replace("font-size: 10px", "font-size: 14px"))
+            self.react_btn.clicked.connect(
+                lambda: reaction_menu(self, self._react).popup(
+                    self.react_btn.mapToGlobal(QPoint(0, self.react_btn.height()))
+                )
+            )
+            actions.addWidget(self.react_btn)
+            actions.addStretch(1)
+            meta_col.addLayout(actions)
             meta_col.addWidget(time_label)
             bubble_row.addLayout(meta_col)
             content_col.addLayout(bubble_row)
+            content_col.addWidget(self.reactions, alignment=Qt.AlignmentFlag.AlignLeft)
 
             root.addLayout(content_col)
             root.addStretch(1)
+
+    def _react(self, emoji: str) -> None:
+        """Picking the same emoji again takes the reaction back."""
+        self.reaction_requested.emit(self.msg_id, "" if own_reaction(self.message) == emoji else emoji)
+
+    def set_reactions(self, reactions: list[dict[str, Any]]) -> None:
+        self.message["reactions"] = reactions
+        self.reactions.refresh()
+
+    @staticmethod
+    def _make_stamp(stamp_id: str, text: str) -> QLabel:
+        label = QLabel()
+        label.setPixmap(stamp_pixmap(stamp_id, 132))
+        label.setAccessibleName(text)
+        label.setStyleSheet("background: transparent; border: none;")
+        return label
+
+    def set_speaking(self, on: bool) -> None:
+        if self.speak_btn is not None:
+            label = "読み上げを止める" if on else "読み上げる"
+            self.speak_btn.setIcon(make_icon("stop", ACCENT_DARK, 13) if on else make_icon("speaker", TEXT_MUTED, 13))
+            self.speak_btn.setToolTip(label)
+            self.speak_btn.setAccessibleName(label)
+
+    def flash(self) -> None:
+        """Highlight the row for a moment, after jumping to it."""
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setObjectName("flashRow")
+        self.setStyleSheet("#flashRow { background: #FDE68A; border: none; border-radius: 12px; }")
+        QTimer.singleShot(2200, self, self._end_flash)
+
+    def _end_flash(self) -> None:
+        self.setStyleSheet("background: transparent; border: none;")
 
     def _show_context_menu(self, pos: QPoint) -> None:
         menu = QMenu(self)

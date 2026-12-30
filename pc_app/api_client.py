@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+from pathlib import Path
 from typing import Any, Optional
 
 import httpx
@@ -42,14 +44,68 @@ class OrcaRestClient:
             )
         return resp.json()
 
+    def download(self, method: str, path: str, dest: Path, **kwargs: Any) -> None:
+        """Save a response to ``dest``, which is only replaced once the download is complete."""
+        part = dest.with_name(dest.name + ".part")
+        try:
+            with self._client.stream(method, path, timeout=600.0, **kwargs) as resp:
+                if resp.is_error:
+                    resp.read()
+                    raise httpx.HTTPStatusError(
+                        _error_detail(resp), request=resp.request, response=resp
+                    )
+                with part.open("wb") as out:
+                    for chunk in resp.iter_bytes():
+                        out.write(chunk)
+            os.replace(part, dest)
+        finally:
+            part.unlink(missing_ok=True)
+
+    def upload(self, path: str, source: Path) -> dict[str, Any]:
+        with source.open("rb") as body:
+            return self._req(
+                "POST", path, content=body, headers={"Content-Type": "application/zip"}, timeout=600.0
+            )
+
+    def call(self, method: str, path: str, body: Any = None, timeout: float = 60.0) -> dict[str, Any]:
+        """One JSON request, for features whose endpoints need no wrapper of their own."""
+        return self._req(method, path, timeout=timeout, **({} if body is None else {"json": body}))
+
     def bootstrap(self) -> dict[str, Any]:
         return self._req("GET", "/api/bootstrap")
 
-    def get_messages(self, character_id: int, limit: int = 150) -> dict[str, Any]:
-        return self._req("GET", "/api/messages", params={"character_id": character_id, "limit": limit})
+    def get_messages(self, character_id: int, limit: int = 150, **edge: int) -> dict[str, Any]:
+        """The latest messages, or a page next to ``before_id`` / ``after_id``."""
+        return self._req(
+            "GET", "/api/messages", params={"character_id": character_id, "limit": limit, **edge}
+        )
+
+    def get_messages_around(self, message_id: int) -> dict[str, Any]:
+        return self._req("GET", "/api/messages/around", params={"message_id": message_id})
+
+    def get_stats(self, start: Optional[str] = None, character_id: Optional[int] = None) -> dict[str, Any]:
+        params = {"from": start, "character_id": character_id}
+        return self._req("GET", "/api/stats", params={k: v for k, v in params.items() if v is not None})
+
+    def get_year_stats(self, year: int) -> dict[str, Any]:
+        return self._req("GET", f"/api/stats/year/{year}")
+
+    def search_messages(self, q: str, before_id: Optional[int] = None) -> dict[str, Any]:
+        params: dict[str, Any] = {"q": q}
+        if before_id is not None:
+            params["before_id"] = before_id
+        return self._req("GET", "/api/search", params=params)
 
     def send_message(self, character_id: int, text: str) -> dict[str, Any]:
         return self._req("POST", "/api/messages", json={"character_id": character_id, "text": text})
+
+    def send_stamp(self, character_id: int, stamp: str) -> dict[str, Any]:
+        return self._req("POST", "/api/messages", json={"character_id": character_id, "stamp": stamp})
+
+    def react(self, message_id: int, emoji: str) -> dict[str, Any]:
+        """Set the user's reaction, or remove it when ``emoji`` is empty."""
+        path = f"/api/messages/{message_id}/reaction"
+        return self._req("PUT", path, json={"emoji": emoji}) if emoji else self._req("DELETE", path)
 
     def clear_messages(self, character_id: int) -> dict[str, Any]:
         return self._req("DELETE", "/api/messages", params={"character_id": character_id})

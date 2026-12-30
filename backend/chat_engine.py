@@ -7,8 +7,9 @@ import random
 import re
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
-from typing import Any, Callable, Optional
+from typing import Any, AsyncIterator, Callable, Optional
 
 from fastapi import WebSocket
 
@@ -53,6 +54,7 @@ from backend.schedule import (
     get_proactive_probability,
     resolve_now,
 )
+from backend.stamps import extract_directives, stamp_of, stamp_text, strip_directives
 from backend.social_network import (
     detect_consultation_request,
     detect_conversation_share,
@@ -150,6 +152,11 @@ _PLANNING_NOTE_RE = re.compile(
 )
 
 
+# A character sends no stamp while one is among its last bubbles, and does not react again
+# while one of the user's last messages carries its reaction.
+_STAMP_REST_BUBBLES = 8
+_REACTION_REST_MESSAGES = 3
+
 # How long a line may take to write before the typing indicator appears
 _TYPING_INDICATOR_AFTER_SECONDS = 0.5
 
@@ -158,12 +165,12 @@ class _PlanningNotesSpilled(Exception):
     """The reply opened with planning notes, so nothing in it was meant for the user."""
 
 
-def _sanitize_bubble(line: str, *, keep_file_directive: bool = False) -> str:
+def _sanitize_bubble(line: str, *, keep_directives: bool = False) -> str:
     """Remove leaked prompt tags, markdown narration (*...*), or stage-direction wrappers."""
     text = _STRAY_TAG_RE.sub("", line).strip()
     text = strip_data_rag_directives(text)
-    if not keep_file_directive:
-        text = strip_leaked_file_tags(text)
+    if not keep_directives:
+        text = strip_directives(strip_leaked_file_tags(text))
     if not text or _PURE_PAREN_LINE_RE.match(text):
         return ""
     # **emphasis** is dialogue; only *single asterisks* mark narration.
@@ -184,6 +191,9 @@ def _sanitize_bubble(line: str, *, keep_file_directive: bool = False) -> str:
     return text
 
 
+# Stands in for a stamp or reaction, so that "name:" still counts as a spoken line
+_DIRECTIVE_MARK = "\u2063"
+
 _GROUP_LINE_RE = re.compile(r"^(?:【([^】\n]{1,24})】|([^:：\n]{1,20}))[:：]\s*(.+)$")
 
 
@@ -192,7 +202,7 @@ def _parse_group_speaker_line(
     members: list[dict[str, Any]],
     default_member: dict[str, Any],
     *,
-    keep_file_directive: bool = False,
+    keep_directives: bool = False,
     user_name: str = "あなた",
 ) -> tuple[dict[str, Any], str]:
     """Match 'メンバー名: 台詞' prefix to the corresponding group member, returning (member, clean_text)."""
@@ -218,7 +228,7 @@ def _parse_group_speaker_line(
         return default_member, ""
 
     dialogue = _sanitize_bubble(
-        match.group(3) or "", keep_file_directive=keep_file_directive
+        match.group(3) or "", keep_directives=keep_directives
     )
     if not dialogue:
         return default_member, ""
@@ -268,6 +278,15 @@ class ConnectionManager:
         for ws in dead:
             self.disconnect(ws)
 
+    async def close_all(self) -> None:
+        """Drop every client. They reconnect on their own and fetch the current state."""
+        for ws in list(self.active_connections):
+            self.disconnect(ws)
+            try:
+                await ws.close(code=1012)
+            except Exception:
+                pass
+
 
 class ChatEngine:
     """Central coordinator for passive read-lag/batching, streaming bubbles, and proactive chat."""
@@ -310,6 +329,8 @@ class ChatEngine:
         self._group_aftertalk_tasks: dict[int, asyncio.Task[None]] = {}
         self._boost_spoken_order: deque[int] = deque(maxlen=64)
         self._boost_kickoff_task: Optional[asyncio.Task[None]] = None
+        self.is_paused = False
+        self.data_epoch = 0  # changes when all data was replaced, so clients reload everything
         self.attachment_store = AttachmentStore(self.db.db_path.parent / "attachments")
 
     def _read_attachment_excerpt(self, att_id: str) -> Optional[str]:
@@ -429,6 +450,31 @@ class ChatEngine:
         self._read_deadline.pop(character_id, None)
         self._read_base_delay.pop(character_id, None)
 
+    @asynccontextmanager
+    async def paused(self) -> AsyncIterator[None]:
+        """Stop every reply and background generation while all data is being replaced."""
+        self.is_paused = True
+        try:
+            tasks = [
+                *self._pending_read_tasks.values(),
+                *self._social_callback_tasks.values(),
+                *self._group_aftertalk_tasks.values(),
+                *([self._boost_kickoff_task] if self._boost_kickoff_task else []),
+            ]
+            await self.cancel_pending_tasks()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            deadline = time.monotonic() + 10
+            while self.generation_queue.active_count or any(self._proactive_active.values()):
+                if time.monotonic() > deadline:
+                    raise RuntimeError("生成処理を止められませんでした。少し待ってからもう一度試してください。")
+                await asyncio.sleep(0.05)
+            yield
+            self._boost_spoken_order.clear()
+            self.typing_state.clear()
+            self.data_epoch += 1
+        finally:
+            self.is_paused = False
+
     def get_boost_state(
         self, settings: dict[str, Any], now: Optional[datetime] = None
     ) -> dict[str, Any]:
@@ -524,10 +570,24 @@ class ChatEngine:
     # ------------------------------------------------------------------
     # Passive chat flow (User -> Read lag + Batching -> Producer-Consumer)
     # ------------------------------------------------------------------
+    async def react(self, message: dict[str, Any], reactor_id: int, emoji: str) -> list[dict[str, Any]]:
+        """Set (or with an empty ``emoji`` remove) a reaction and tell every client."""
+        reactions = self.db.set_reaction(message["id"], reactor_id, emoji)
+        await self.ws_manager.broadcast(
+            {
+                "type": "reaction_updated",
+                "character_id": message["character_id"],
+                "message_id": message["id"],
+                "reactions": reactions,
+            }
+        )
+        return reactions
+
     async def handle_user_message(
-        self, character_id: int, text: str
+        self, character_id: int, text: str, *, stamp: Optional[str] = None
     ) -> dict[str, Any]:
-        clean_text = text.strip()
+        """Store a message of the user and schedule the reply. A ``stamp`` replaces the text."""
+        clean_text = stamp_text(stamp) if stamp else text.strip()
         if not clean_text:
             raise ValueError("Empty message")
 
@@ -543,6 +603,7 @@ class ChatEngine:
             "user",
             clean_text,
             is_read=False,
+            metadata={"stamp": stamp} if stamp else None,
             created_at=now_iso,
         )
 
@@ -791,6 +852,7 @@ class ChatEngine:
                         if hasattr(self.llm_client, "detect_n_ctx"):
                             await self.llm_client.detect_n_ctx(settings)
 
+                        user_reactions = self.db.get_unnoticed_reactions(character_id)
                         openai_messages, rag_hits, _ = await build_chat_messages(
                             character=character,
                             history=history,
@@ -807,6 +869,7 @@ class ChatEngine:
                             group_memories=group_memories,
                             attachment_excerpt_fn=self._read_attachment_excerpt,
                             social_events=social_events,
+                            user_reactions=user_reactions,
                         )
 
                         if interrupt_ev.is_set() or self.db.get_unread_user_messages(character_id):
@@ -859,6 +922,8 @@ class ChatEngine:
                                 queue_kind="passive",
                                 notify_user_on_error=True,
                             )
+                            if delivered:
+                                self.db.mark_reactions_noticed(user_reactions)
                             stream_interrupted = self._last_stream_interrupted.get(
                                 character_id, False
                             )
@@ -1039,6 +1104,33 @@ class ChatEngine:
             if m.get("role") == "assistant"
         )
 
+        # Stamps and reactions stay special: one of each per reply, and not in every reply.
+        stamps_enabled = bool(settings.get("stamps_enabled", True))
+        last_user_msg = next((m for m in reversed(hist_list) if m.get("role") == "user"), None)
+        recent_assistant = [m for m in hist_list if m.get("role") == "assistant"][-_STAMP_REST_BUBBLES:]
+        stamp_allowed = stamps_enabled and (
+            bool(last_user_msg and stamp_of(last_user_msg)) or not any(map(stamp_of, recent_assistant))
+        )
+        held_back_stamp: Optional[tuple[str, Optional[dict[str, Any]]]] = None
+        recent_reactors = {
+            r["reactor_id"]
+            for m in [m for m in hist_list if m.get("role") == "user"][-_REACTION_REST_MESSAGES:]
+            for r in m.get("reactions") or []
+        }
+
+        held_back_reaction: Optional[tuple[int, str]] = None
+
+        async def add_reaction(emoji: str, speaker: Optional[dict[str, Any]]) -> None:
+            nonlocal held_back_reaction
+            reactor = int((speaker or {}).get("id") or character_id)
+            if not stamps_enabled or is_proactive or last_user_msg is None:
+                return
+            if reactor in recent_reactors:
+                held_back_reaction = held_back_reaction or (reactor, emoji)
+                return
+            recent_reactors.add(reactor)
+            await self.react(last_user_msg, reactor, emoji)
+
         async def queue_line(raw_line: str) -> bool:
             """Queue one finished line for delivery. Returns False once the reply must end."""
             nonlocal first_bubble_ms, lines_queued, line_started_at
@@ -1053,7 +1145,7 @@ class ChatEngine:
                 if lines_queued == 0:
                     raise _PlanningNotesSpilled()
                 return False
-            cleaned = _sanitize_bubble(raw_line, keep_file_directive=True)
+            cleaned = _sanitize_bubble(raw_line, keep_directives=True)
             if cleaned:
                 if first_bubble_ms is None:
                     first_bubble_ms = round((time.perf_counter() - t_start) * 1000, 1)
@@ -1241,7 +1333,7 @@ class ChatEngine:
                 await queue.put(None)
 
         async def consumer() -> None:
-            nonlocal interrupted, pending_directive, last_speaker
+            nonlocal interrupted, pending_directive, last_speaker, stamp_allowed, held_back_stamp
             bubble_idx = 0
             current_speaker: Optional[dict[str, Any]] = members_list[0] if members_list else None
             prev_bubble_text = ""
@@ -1260,56 +1352,13 @@ class ChatEngine:
                         return
                     await asyncio.sleep(0.05)
 
-            while True:
-                if interrupted or (interrupt_event is not None and interrupt_event.is_set()):
-                    interrupted = True
-                    break
-                item = await queue.get()
-                if isinstance(item, float):
-                    # In a group the speaker is unknown until the line is complete
-                    if not members_list:
-                        await show_typing_while_writing(item)
-                    continue
-                raw_line, writing_seconds = item if item is not None else (None, 0.0)
-                if raw_line is None or interrupted or (interrupt_event is not None and interrupt_event.is_set()):
-                    if interrupt_event is not None and interrupt_event.is_set():
-                        interrupted = True
-                    break
-
-                sender_id: Optional[int] = None
-                sender_name: str = ""
-                line = raw_line
-                if members_list and current_speaker is not None:
-                    speaker, parsed_text = _parse_group_speaker_line(
-                        raw_line,
-                        members_list,
-                        current_speaker,
-                        keep_file_directive=True,
-                        user_name=(character or {}).get("user_name") or "あなた",
-                    )
-                    if not parsed_text:
-                        continue
-                    current_speaker = speaker
-                    last_speaker = speaker
-                    sender_id = int(speaker["id"])
-                    sender_name = speaker["name"]
-                    line = parsed_text
-
-                clean_line, directive = extract_file_directive(line)
-                if (
-                    directive is not None
-                    and pending_directive is None
-                    and attachments_enabled
-                    and (is_explicit_file_req or not recent_has_att)
-                ):
-                    pending_directive = {
-                        **directive,
-                        "speaker": current_speaker,
-                    }
-
-                line = _sanitize_bubble(clean_line)
-                if not line:
-                    continue
+            async def deliver(
+                line: str, speaker: Optional[dict[str, Any]], writing_seconds: float, stamp: str = ""
+            ) -> None:
+                """Show one bubble after a natural pause. Sets ``interrupted`` when it must not appear."""
+                nonlocal interrupted, bubble_idx, prev_bubble_text, prev_sender_id, prev_sent_at
+                sender_id = int(speaker["id"]) if speaker else None
+                sender_name = speaker["name"] if speaker else ""
 
                 gap = 0.0
                 if bubble_idx > 0:
@@ -1335,10 +1384,10 @@ class ChatEngine:
                 if gap > 0:
                     if await self._interruptible_sleep(gap, interrupt_event):
                         interrupted = True
-                        break
+                        return
                     if interrupted or (interrupt_event is not None and interrupt_event.is_set()):
                         interrupted = True
-                        break
+                        return
 
                 self.typing_state[character_id] = True
                 typing_ev: dict[str, Any] = {
@@ -1353,12 +1402,12 @@ class ChatEngine:
 
                 if await self._interruptible_sleep(typing_delay, interrupt_event):
                     interrupted = True
-                    break
+                    return
                 if interrupted or (interrupt_event is not None and interrupt_event.is_set()):
                     interrupted = True
-                    break
+                    return
 
-                meta: dict[str, Any] = {}
+                meta: dict[str, Any] = {"stamp": stamp} if stamp else {}
                 if bubble_idx == 0:
                     if rag_hits:
                         meta["rag_hits"] = [
@@ -1399,6 +1448,70 @@ class ChatEngine:
                 prev_sender_id = sender_id
                 prev_sent_at = time.perf_counter()
                 bubble_idx += 1
+
+            while True:
+                if interrupted or (interrupt_event is not None and interrupt_event.is_set()):
+                    interrupted = True
+                    break
+                item = await queue.get()
+                if isinstance(item, float):
+                    # In a group the speaker is unknown until the line is complete
+                    if not members_list:
+                        await show_typing_while_writing(item)
+                    continue
+                raw_line, writing_seconds = item if item is not None else (None, 0.0)
+                if raw_line is None or interrupted or (interrupt_event is not None and interrupt_event.is_set()):
+                    if interrupt_event is not None and interrupt_event.is_set():
+                        interrupted = True
+                    break
+
+                line, stamp, emoji = extract_directives(raw_line)
+                if members_list and current_speaker is not None:
+                    speaker, parsed_text = _parse_group_speaker_line(
+                        line + _DIRECTIVE_MARK if stamp or emoji else line,
+                        members_list,
+                        current_speaker,
+                        keep_directives=True,
+                        user_name=(character or {}).get("user_name") or "あなた",
+                    )
+                    if not parsed_text:
+                        continue
+                    current_speaker = speaker
+                    last_speaker = speaker
+                    line = parsed_text.replace(_DIRECTIVE_MARK, "")
+
+                clean_line, directive = extract_file_directive(line)
+                if (
+                    directive is not None
+                    and pending_directive is None
+                    and attachments_enabled
+                    and (is_explicit_file_req or not recent_has_att)
+                ):
+                    pending_directive = {
+                        **directive,
+                        "speaker": current_speaker,
+                    }
+
+                line = _sanitize_bubble(clean_line)
+                speaker = current_speaker if members_list else None
+                if emoji:
+                    await add_reaction(emoji, speaker)
+                if line:
+                    await deliver(line, speaker, writing_seconds)
+                if stamp and not interrupted:
+                    if stamp_allowed:
+                        stamp_allowed = False
+                        await deliver(stamp_text(stamp), speaker, 0.0 if line else writing_seconds, stamp)
+                    elif stamps_enabled and held_back_stamp is None:
+                        held_back_stamp = (stamp, speaker)
+                if interrupted:
+                    break
+
+            # Better one stamp or reaction too many than no answer at all
+            if held_back_stamp and not delivered and not interrupted:
+                await deliver(stamp_text(held_back_stamp[0]), held_back_stamp[1], 0.0, held_back_stamp[0])
+            elif held_back_reaction and last_user_msg and not delivered and not interrupted:
+                await self.react(last_user_msg, *held_back_reaction)
 
         producer_task = asyncio.create_task(producer())
         consumer_task = asyncio.create_task(consumer())
@@ -1837,6 +1950,8 @@ class ChatEngine:
         try:
             while True:
                 await asyncio.sleep(5)
+                if self.is_paused:
+                    continue
                 try:
                     settings = self.db.get_settings()
                     now = datetime.now()
@@ -2489,6 +2604,8 @@ class ChatEngine:
                 "proactive_manual" if manual else ("boost" if boost_mode else "proactive")
             )
             interrupt_ev = self._get_interrupt_event(character_id)
+            if self.is_paused:
+                return []
             interrupt_ev.clear()
             self._proactive_active[character_id] = True
             try:
@@ -2640,6 +2757,8 @@ class ChatEngine:
             )
 
             interrupt_ev = self._get_interrupt_event(target_cid)
+            if self.is_paused:
+                return []
             interrupt_ev.clear()
             self._proactive_active[target_cid] = True
             try:
@@ -2697,7 +2816,7 @@ class ChatEngine:
         text_bubbles = [
             m.get("content", "")
             for m in delivered
-            if not isinstance((m.get("metadata") or {}).get("attachment"), dict)
+            if not isinstance((m.get("metadata") or {}).get("attachment"), dict) and not stamp_of(m)
         ]
         assistant_text = "\n".join(t for t in text_bubbles if t).strip()
         all_solo = [c for c in self.db.list_characters() if not c.get("is_group")]

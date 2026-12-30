@@ -26,15 +26,18 @@ from backend.config import (
     DEFAULT_WORLD_SOCIAL,
     FRONTEND_DIR,
     PRESET_CHARACTERS,
+    WORLDS_DIR,
 )
 from backend.database import Database
 from backend.discovery import LanDiscoveryServer, build_discovery_payload
+from backend.features import LOCAL_ONLY_PREFIXES, FeatureContext, build_feature_routers
 from backend.llm_client import LLMClient
 from backend.qr_gen import render_qr_png_bytes
 from backend.rag import retrieve_lore
 from backend.remote_access import RemoteAccessManager
 from backend.schedule import parse_hhmm_to_minutes
 from backend.social_network import register_world_social_data
+from backend.stamps import STAMPS
 from backend.world_store import WorldStore
 
 
@@ -42,11 +45,13 @@ from backend.world_store import WorldStore
 # Pydantic request schemas
 # ------------------------------------------------------------------
 MAX_MESSAGE_CHARS = 4000
+_PAUSED_MESSAGE = "データを復元中です。少し待ってからもう一度試してください。"
 
 
 class SendMessageRequest(BaseModel):
     character_id: Optional[int] = None
-    text: str = Field(..., min_length=1, max_length=MAX_MESSAGE_CHARS)
+    text: str = Field(default="", max_length=MAX_MESSAGE_CHARS)
+    stamp: Optional[str] = None  # sent instead of the text
 
 
 class CharacterPayload(BaseModel):
@@ -208,10 +213,10 @@ def _extract_bearer(headers: Any) -> Optional[str]:
     return None
 
 
-def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
+def create_app(db_path: Path | str = DB_PATH, worlds_dir: Path | str = WORLDS_DIR) -> FastAPI:
     db = Database(db_path)
     register_world_social_data(DEFAULT_WORLD_SOCIAL)
-    world_store = WorldStore()
+    world_store = WorldStore(Path(worlds_dir))
     llm_client = LLMClient()
     ws_manager = ConnectionManager()
     engine = ChatEngine(db=db, llm_client=llm_client, ws_manager=ws_manager)
@@ -295,6 +300,8 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         path = request.url.path
         if not path.startswith("/api/"):
             return await call_next(request)
+        if engine.is_paused and request.method != "GET" and not path.startswith("/api/backup"):
+            return JSONResponse(status_code=503, content={"detail": _PAUSED_MESSAGE})
         if path in ("/api/health", "/api/pair/claim", "/api/pair/quick-claim"):
             return await call_next(request)
 
@@ -306,6 +313,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             path.startswith("/api/pair/create")
             or path.startswith("/api/pair/devices")
             or path.startswith("/api/remote/")
+            or path.startswith(LOCAL_ONLY_PREFIXES)
         ):
             if not is_local:
                 return JSONResponse(
@@ -343,6 +351,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             await websocket.send_json(
                 {
                     "type": "init_state",
+                    "data_epoch": engine.data_epoch,
                     "character_id": active_char["id"],
                     "active_character": active_char,
                     "characters": db.list_character_summaries(engine.typing_state),
@@ -368,6 +377,9 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 elif msg_type == "send_message":
                     text = str(data.get("text") or "").strip()
                     if not text:
+                        continue
+                    if engine.is_paused:
+                        await websocket.send_json({"type": "error", "message": _PAUSED_MESSAGE})
                         continue
                     if len(text) > MAX_MESSAGE_CHARS:
                         await websocket.send_json(
@@ -422,18 +434,23 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
     async def get_messages(
         character_id: Optional[int] = Query(default=None),
         limit: int = Query(default=150, ge=1, le=500),
+        before_id: Optional[int] = Query(default=None),
+        after_id: Optional[int] = Query(default=None),
     ) -> dict[str, Any]:
         cid = character_id or db.get_active_character()["id"]
-        return {"character_id": cid, "messages": db.get_messages(cid, limit=limit)}
+        messages = db.get_messages(cid, limit=limit, before_id=before_id, after_id=after_id)
+        return {"character_id": cid, "messages": messages}
 
     @app.post("/api/messages")
     async def post_message(req: SendMessageRequest) -> dict[str, Any]:
         cid = req.character_id or db.get_active_character()["id"]
         if not db.get_character(cid):
             raise HTTPException(status_code=404, detail="Character not found")
-        if not req.text.strip():
+        if req.stamp is not None and req.stamp not in STAMPS:
+            raise HTTPException(status_code=422, detail="このスタンプは使えません。")
+        if req.stamp is None and not req.text.strip():
             raise HTTPException(status_code=422, detail="メッセージが空です。")
-        msg = await engine.handle_user_message(cid, req.text)
+        msg = await engine.handle_user_message(cid, req.text, stamp=req.stamp)
         return {"message": msg}
 
     @app.delete("/api/messages")
@@ -931,12 +948,18 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         await _broadcast_remote_status()
         return {"ok": True, "remote": st}
 
+    for router in build_feature_routers(
+        FeatureContext(db=db, engine=engine, ws_manager=ws_manager, world_store=world_store)
+    ):
+        app.include_router(router)
+
     # ------------------------------------------------------------------
     # Frontend & PWA Static Serving
     # ------------------------------------------------------------------
     if FRONTEND_DIR.exists():
         app.mount("/css", StaticFiles(directory=FRONTEND_DIR / "css"), name="css")
         app.mount("/js", StaticFiles(directory=FRONTEND_DIR / "js"), name="js")
+        app.mount("/stamps", StaticFiles(directory=FRONTEND_DIR / "stamps"), name="stamps")
         app.mount("/icons", StaticFiles(directory=FRONTEND_DIR / "icons"), name="icons")
 
         @app.get("/")

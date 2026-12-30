@@ -117,6 +117,13 @@ window.OrcaSettings = (() => {
           </select>
         </div>
         <div class="form-field">
+          <label for="set-stamps-enabled">キャラのスタンプ・反応</label>
+          <select id="set-stamps-enabled">
+            <option value="true" ${settings.stamps_enabled !== false ? "selected" : ""}>有効</option>
+            <option value="false" ${settings.stamps_enabled === false ? "selected" : ""}>無効</option>
+          </select>
+        </div>
+        <div class="form-field">
           <label>ラリー判定時間（分）</label>
           <input id="set-rally-min" type="number" min="1" max="60" value="${esc(settings.rally_window_minutes)}" />
         </div>
@@ -210,6 +217,7 @@ window.OrcaSettings = (() => {
     document.getElementById("btn-proactive-save").addEventListener("click", async () => {
       const patch = {
         proactive_enabled: document.getElementById("set-proactive-enabled").value === "true",
+        stamps_enabled: document.getElementById("set-stamps-enabled").value === "true",
         rally_window_minutes: numValue("set-rally-min"),
         proactive_check_interval_minutes: numValue("set-pro-interval"),
         proactive_cooldown_minutes: numValue("set-pro-cooldown"),
