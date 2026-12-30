@@ -41,6 +41,8 @@ from PySide6.QtWidgets import (
 from pc_app.api_client import OrcaRestClient, WebSocketWorker
 from pc_app.autostart import is_autostart_enabled, set_autostart_enabled
 from pc_app.features import TOOLS
+from pc_app.features.history import HistoryBrowser
+from pc_app.features.search import SearchPanel
 from pc_app.icons import make_icon
 from pc_app.pairing_dialog import PairingDialog
 from pc_app.server_runner import get_lan_ips
@@ -379,7 +381,7 @@ class OrcaMainWindow(QMainWindow):
             }}
             """
         )
-        self.char_search.textChanged.connect(lambda _: self._render_characters())
+        self.char_search.textChanged.connect(self._on_search_changed)
         sw_lay.addWidget(self.char_search)
 
         filter_row = QHBoxLayout()
@@ -456,6 +458,8 @@ class OrcaMainWindow(QMainWindow):
         )
         self.char_list.itemClicked.connect(self._on_character_clicked)
         sb_lay.addWidget(self.char_list, stretch=1)
+        self.search_panel = SearchPanel(self)
+        sb_lay.addWidget(self.search_panel, stretch=2)
 
         # Compact Bottom Status Dock
         lan_ips = get_lan_ips()
@@ -798,7 +802,7 @@ class OrcaMainWindow(QMainWindow):
                 background: {ACCENT_DARK};
                 color: #FFFFFF;
                 border: none;
-                border-radius: 15px;
+                border-radius: 13px;
                 padding: 6px 13px;
                 font-size: 11.5px;
                 font-weight: 800;
@@ -808,8 +812,9 @@ class OrcaMainWindow(QMainWindow):
             }}
             """
         )
-        self.btn_scroll_latest.clicked.connect(self._scroll_to_bottom)
+        self.btn_scroll_latest.clicked.connect(lambda: self.history.go_to_latest())
         self.btn_scroll_latest.hide()
+        self.history = HistoryBrowser(self)
         self.scroll_area.installEventFilter(self)
         vsb = self.scroll_area.verticalScrollBar()
         vsb.valueChanged.connect(self._update_scroll_latest_btn)
@@ -875,7 +880,7 @@ class OrcaMainWindow(QMainWindow):
     def _update_scroll_latest_btn(self) -> None:
         vsb = self.scroll_area.verticalScrollBar()
         gap = vsb.maximum() - vsb.value()
-        show = vsb.maximum() > 0 and gap > 140
+        show = self.history.viewing_past or (vsb.maximum() > 0 and gap > 140)
         if show:
             self._position_scroll_latest_btn()
             self.btn_scroll_latest.show()
@@ -954,6 +959,10 @@ class OrcaMainWindow(QMainWindow):
     def _set_char_filter(self, key: str) -> None:
         self._char_filter = key
         self._render_characters()
+
+    def _on_search_changed(self, text: str) -> None:
+        self._render_characters()
+        self.search_panel.set_query(text)
 
     def _open_world_store(self) -> None:
         default_url = (self.state.get("settings") or {}).get("world_repo_url", "")
@@ -1044,14 +1053,7 @@ class OrcaMainWindow(QMainWindow):
 
     def _edit_character_from_menu(self, cid: int, is_active: bool) -> None:
         if not is_active:
-            res = self.rest.activate_character(cid)
-            self.state["active_character"] = res["character"]
-            self.state["messages"] = res["messages"]
-            self.state["lore"] = res["lore"]
-            self.state["status"] = res["status"]
-            self._render_characters()
-            self._render_header_and_status()
-            self._render_all_messages()
+            self.open_chat(cid)
         self.open_settings(1)
 
     # ------------------------------------------------------------------
@@ -1063,7 +1065,7 @@ class OrcaMainWindow(QMainWindow):
         self._render_characters()
         self._render_header_and_status()
         self._render_remote_status()
-        self._render_all_messages()
+        self.history.show_latest(self.state["messages"])
 
     def _render_remote_status(self) -> None:
         if not hasattr(self, "remote_status_btn"):
@@ -1129,6 +1131,8 @@ class OrcaMainWindow(QMainWindow):
             self.char_list.setItemWidget(item, row_widget)
             if is_selected:
                 self.char_list.setCurrentItem(item)
+        # While searching, leave the room to the message results when no chat matches.
+        self.char_list.setVisible(not query or self.char_list.count() > 0)
 
     def _render_header_and_status(self) -> None:
         c = self.state.get("active_character") or {}
@@ -1253,7 +1257,7 @@ class OrcaMainWindow(QMainWindow):
                 w.setParent(None)
                 w.deleteLater()
 
-    def _render_all_messages(self) -> None:
+    def _render_all_messages(self, scroll: bool = True) -> None:
         self._clear_timeline()
         c = self.state.get("active_character")
         messages = self.state.get("messages") or []
@@ -1278,7 +1282,8 @@ class OrcaMainWindow(QMainWindow):
             )
             self._insert_bubble(msg, c, grouped)
             prev_msg = msg
-        self._scroll_to_bottom()
+        if scroll:
+            self._scroll_to_bottom()
 
     def _insert_date_divider(self, date_str: str) -> None:
         lbl = QLabel(_format_date_jp(date_str))
@@ -1470,7 +1475,9 @@ class OrcaMainWindow(QMainWindow):
 
             if cid == active_id:
                 msg_id = int(msg["id"])
-                if msg_id not in self._bubble_widgets:
+                if self.history.viewing_past:
+                    self.history.count_missed(msg)
+                elif msg_id not in self._bubble_widgets:
                     msgs = self.state.setdefault("messages", [])
                     prev_msg = msgs[-1] if msgs else None
                     cur_date = (msg.get("created_at") or "")[:10]
@@ -1549,9 +1556,10 @@ class OrcaMainWindow(QMainWindow):
                         if sender_cid is not None
                         else None
                     )
-                    self.typing_row.set_speaker(speaker, self.state.get("active_character"))
-                    self.typing_row.start()
-                    self._scroll_to_bottom()
+                    if not self.history.viewing_past:
+                        self.typing_row.set_speaker(speaker, self.state.get("active_character"))
+                        self.typing_row.start()
+                        self._scroll_to_bottom()
                 else:
                     self.typing_row.stop()
 
@@ -1565,9 +1573,8 @@ class OrcaMainWindow(QMainWindow):
 
         elif ev_type == "history_cleared":
             if data.get("character_id") == active_id:
-                self.state["messages"] = []
                 self.typing_row.stop()
-                self._render_all_messages()
+                self.history.show_latest([])
 
         elif ev_type == "debug_log" and data.get("entry"):
             logs = self.state.setdefault("debug_logs", [])
@@ -1624,9 +1631,11 @@ class OrcaMainWindow(QMainWindow):
         def signature(items: list[dict[str, Any]]) -> list[tuple[int, bool]]:
             return [(int(m["id"]), bool(m.get("is_read"))) for m in items]
 
-        if signature(messages) != signature(self.state.get("messages") or []):
-            self.state["messages"] = messages
-            self._render_all_messages()
+        # Older pages may be loaded on top of the latest one, so compare only the end.
+        shown = self.state.get("messages") or []
+        tail = shown[-len(messages) :] if messages else shown
+        if not self.history.viewing_past and signature(messages) != signature(tail):
+            self.history.show_latest(messages)
         self._refresh_status_only()
         self._mark_active_seen()
 
@@ -1636,7 +1645,7 @@ class OrcaMainWindow(QMainWindow):
         The hub tells the user's phone to dismiss its notification, so doing this from
         the system tray would silently swallow messages.
         """
-        if not self.isActiveWindow() or self.isMinimized():
+        if not self.isActiveWindow() or self.isMinimized() or self.history.viewing_past:
             return
         active_id = (self.state.get("active_character") or {}).get("id")
         summary = next(
@@ -1675,6 +1684,8 @@ class OrcaMainWindow(QMainWindow):
         if not text or not c:
             return
         self.input_edit.clear()
+        if self.history.viewing_past:
+            self.history.go_to_latest()
         cid = int(c["id"])
         if self.ws_worker and self.ws_worker.send_chat_message(cid, text):
             return
@@ -1686,11 +1697,12 @@ class OrcaMainWindow(QMainWindow):
 
     def _on_character_clicked(self, item: QListWidgetItem) -> None:
         cid = int(item.data(Qt.ItemDataRole.UserRole))
-        if cid == (self.state.get("active_character") or {}).get("id"):
-            return
+        if cid != (self.state.get("active_character") or {}).get("id"):
+            self.open_chat(cid)
+
+    def open_chat(self, cid: int) -> None:
         res = self.rest.activate_character(cid)
         self.state["active_character"] = res["character"]
-        self.state["messages"] = res["messages"]
         self.state["lore"] = res["lore"]
         self.state["status"] = res["status"]
         for c in self.state.get("characters") or []:
@@ -1699,7 +1711,7 @@ class OrcaMainWindow(QMainWindow):
         self.typing_row.stop()
         self._render_characters()
         self._render_header_and_status()
-        self._render_all_messages()
+        self.history.show_latest(res["messages"])
         if (res.get("status") or {}).get("typing"):
             self.typing_row.set_speaker(None, res["character"])
             self.typing_row.start()
@@ -2032,7 +2044,7 @@ class OrcaMainWindow(QMainWindow):
     def _on_dialog_state_changed(self) -> None:
         self._render_characters()
         self._render_header_and_status()
-        self._render_all_messages()
+        self._render_all_messages(scroll=not self.history.viewing_past)
 
     def closeEvent(self, event: Any) -> None:
         if (

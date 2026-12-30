@@ -17,7 +17,12 @@
     reconnectAttempts: 0,
     charFilter: "all",
     searchQuery: "",
+    // True while the timeline shows an older part of the chat that does not reach the latest message.
+    viewingPast: false,
+    missedCount: 0,
   };
+
+  const PAGE_SIZE = 150;
 
   const dom = {
     sidebar: document.getElementById("char-sidebar"),
@@ -36,6 +41,7 @@
     debugBarStatus: document.getElementById("debug-bar-status"),
     chatScroll: document.getElementById("chat-scroll"),
     chatMessages: document.getElementById("chat-messages"),
+    btnLatest: document.getElementById("btn-return-latest"),
     typingRow: document.getElementById("typing-row"),
     typingAvatar: document.getElementById("typing-avatar"),
     input: document.getElementById("message-input"),
@@ -98,6 +104,11 @@
     requestAnimationFrame(() => {
       dom.chatScroll.scrollTop = dom.chatScroll.scrollHeight;
     });
+  }
+
+  // Without the CSS smooth scrolling, which would pass the edges that load more messages.
+  function jumpTo(top) {
+    dom.chatScroll.scrollTo({ top, behavior: "instant" });
   }
 
   function renderHeader() {
@@ -430,7 +441,7 @@
     dom.chatMessages.appendChild(card);
   }
 
-  function renderAllMessages() {
+  function renderAllMessages({ scroll = true } = {}) {
     dom.chatMessages.innerHTML = "";
     if (!state.messages.length) {
       renderEmptyState();
@@ -451,12 +462,112 @@
       dom.chatMessages.appendChild(createMessageRow(msg, prevMsg));
       prevMsg = msg;
     });
-    scrollToBottom();
+    if (scroll) jumpTo(dom.chatScroll.scrollHeight);
+  }
+
+  // ------------------------------------------------------------------
+  // Older messages: load on scroll, and jump to a search result
+  // ------------------------------------------------------------------
+  let viewSeq = 0; // bumped whenever the timeline is replaced; drops answers that come too late
+  let loadingPage = false;
+
+  function setViewingPast(on) {
+    state.viewingPast = on;
+    if (!on) state.missedCount = 0;
+    dom.btnLatest.classList.toggle("hidden", !on);
+    dom.btnLatest.textContent = state.missedCount
+      ? `↓ 最新へ戻る（新着 ${state.missedCount}件）`
+      : "↓ 最新へ戻る";
+  }
+
+  function showLatest(messages) {
+    viewSeq += 1;
+    state.messages = messages;
+    state.hasOlder = messages.length >= PAGE_SIZE;
+    setViewingPast(false);
+    renderAllMessages();
+  }
+
+  async function loadPage(direction) {
+    const cid = state.activeCharacter?.id;
+    const older = direction === "older";
+    if (loadingPage || !cid || !state.messages.length) return;
+    if (older ? !state.hasOlder : !state.viewingPast) return;
+    loadingPage = true;
+    const seq = viewSeq;
+    try {
+      const edge = older ? state.messages[0].id : state.messages[state.messages.length - 1].id;
+      const missedBefore = state.missedCount;
+      const res = await api(
+        `/api/messages?character_id=${cid}&limit=${PAGE_SIZE}&${older ? "before_id" : "after_id"}=${edge}`
+      );
+      if (seq !== viewSeq) return;
+      const height = dom.chatScroll.scrollHeight;
+      const top = dom.chatScroll.scrollTop;
+      const full = res.messages.length >= PAGE_SIZE;
+      if (older) {
+        state.messages = [...res.messages, ...state.messages];
+        state.hasOlder = full;
+      } else {
+        state.messages = [...state.messages, ...res.messages];
+        // Something that arrived during the request may be missing: stay until the next page.
+        if (!full && state.missedCount === missedBefore) {
+          setViewingPast(false);
+          markActiveSeen();
+        }
+      }
+      renderAllMessages({ scroll: false });
+      jumpTo(older ? top + dom.chatScroll.scrollHeight - height : top);
+    } finally {
+      loadingPage = false;
+    }
+  }
+
+  async function openMessage(characterId, messageId) {
+    if (state.activeCharacter?.id !== characterId) {
+      await activateCharacter(characterId);
+      if (state.activeCharacter?.id !== characterId) return;
+    }
+    const seq = ++viewSeq;
+    const res = await api(`/api/messages/around?message_id=${messageId}`);
+    if (seq !== viewSeq) return;
+    const lastId = res.messages[res.messages.length - 1].id;
+    // The window reaches the end: keep what arrived while it was being fetched.
+    const arrived = res.has_newer ? [] : state.messages.filter((m) => m.id > lastId);
+    state.messages = [...res.messages, ...arrived];
+    state.hasOlder = res.has_older;
+    setViewingPast(res.has_newer);
+    renderAllMessages({ scroll: false });
+    const row = dom.chatMessages.querySelector(`.msg-row[data-msg-id="${messageId}"]`);
+    row?.scrollIntoView({ block: "center", behavior: "instant" });
+    row?.classList.add("focused");
+    setTimeout(() => row?.classList.remove("focused"), 2600);
+    closeMobileSidebar();
+  }
+
+  async function returnToLatest() {
+    const cid = state.activeCharacter?.id;
+    const seq = ++viewSeq;
+    const res = await api(`/api/messages?character_id=${cid}&limit=${PAGE_SIZE}`);
+    if (seq !== viewSeq) return;
+    showLatest(res.messages);
+    markActiveSeen();
+  }
+
+  function onTimelineScroll() {
+    const el = dom.chatScroll;
+    if (el.scrollTop < 120) loadPage("older");
+    else if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) loadPage("newer");
   }
 
   function appendMessage(msg) {
     if (msg.character_id !== state.activeCharacter?.id) return;
     if (state.messages.some((m) => m.id === msg.id)) return;
+    if (state.viewingPast) {
+      if (msg.role === "assistant") state.missedCount += 1;
+      setViewingPast(true);
+      return;
+    }
 
     dom.chatMessages.querySelector(".empty-state-card")?.remove();
 
@@ -486,7 +597,7 @@
   // Tell the hub (and thereby the user's other devices) that the open chat was read.
   function markActiveSeen() {
     const c = state.activeCharacter;
-    if (!c || document.hidden) return;
+    if (!c || document.hidden || state.viewingPast) return;
     const summary = state.characters.find((x) => x.id === c.id);
     if (!summary || !Number(summary.unread_count || 0)) return;
     summary.unread_count = 0;
@@ -527,8 +638,8 @@
   }
 
   function setTyping(isTyping) {
-    dom.typingRow.classList.toggle("hidden", !isTyping);
-    if (isTyping) scrollToBottom();
+    dom.typingRow.classList.toggle("hidden", !isTyping || state.viewingPast);
+    if (isTyping && !state.viewingPast) scrollToBottom();
   }
 
   async function saveBubbleToRag(msg) {
@@ -635,8 +746,7 @@
         renderStatusUI();
       } else if (data.type === "history_cleared") {
         if (data.character_id === state.activeCharacter?.id) {
-          state.messages = [];
-          renderAllMessages();
+          showLatest([]);
           setTyping(false);
         }
       } else if (data.type === "debug_log" && data.entry) {
@@ -681,6 +791,7 @@
 
     dom.input.value = "";
     dom.input.style.height = "auto";
+    if (state.viewingPast) await returnToLatest().catch(() => {});
 
     if (state.ws && state.ws.readyState === WebSocket.OPEN) {
       state.ws.send(
@@ -719,10 +830,9 @@
     ]);
     if (cid !== state.activeCharacter?.id) return;
     const sig = (list) => list.map((m) => `${m.id}:${m.is_read ? 1 : 0}`).join();
-    if (sig(msgRes.messages) !== sig(state.messages)) {
-      state.messages = msgRes.messages;
-      renderAllMessages();
-    }
+    // Older pages may be loaded on top of the latest one, so compare only the end.
+    const tail = msgRes.messages.length ? state.messages.slice(-msgRes.messages.length) : state.messages;
+    if (!state.viewingPast && sig(msgRes.messages) !== sig(tail)) showLatest(msgRes.messages);
     state.status = stRes.status;
     renderStatusUI();
     setTyping(Boolean(stRes.status?.typing));
@@ -733,7 +843,6 @@
     const data = await api("/api/bootstrap");
     state.activeCharacter = data.active_character;
     state.characters = data.characters;
-    state.messages = data.messages;
     state.settings = data.settings;
     state.schedules = data.schedules;
     state.lore = data.lore;
@@ -742,7 +851,7 @@
 
     renderHeader();
     renderCharacterList();
-    renderAllMessages();
+    showLatest(data.messages);
     setTyping(Boolean(state.status?.typing));
   }
 
@@ -777,14 +886,13 @@
     const res = await api(`/api/characters/${id}/activate`, { method: "POST" });
     if (seq !== activateSeq) return; // a later click won
     state.activeCharacter = res.character;
-    state.messages = res.messages;
     state.lore = res.lore;
     state.status = res.status;
     const summary = state.characters.find((c) => c.id === id);
     if (summary) summary.unread_count = 0;
     renderHeader();
     renderCharacterList();
-    renderAllMessages();
+    showLatest(res.messages);
     setTyping(Boolean(res.status?.typing));
     closeMobileSidebar();
     hub.emit("chat:opened", res.character);
@@ -853,6 +961,7 @@
     dom.charSearch?.addEventListener("input", () => {
       state.searchQuery = dom.charSearch.value || "";
       renderCharacterList();
+      hub.emit("search", state.searchQuery.trim());
     });
 
     dom.charFilterBar?.addEventListener("click", (e) => {
@@ -866,6 +975,8 @@
     });
 
     dom.btnSend.addEventListener("click", sendMessage);
+    dom.chatScroll.addEventListener("scroll", onTimelineScroll, { passive: true });
+    dom.btnLatest.addEventListener("click", returnToLatest);
 
     dom.input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -958,6 +1069,7 @@
       refreshCharacters,
       refreshLore,
       openChat: activateCharacter,
+      openMessage,
       closeMobileSidebar,
     });
     updateSoundIcon();

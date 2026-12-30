@@ -70,8 +70,20 @@ class OrcaRestClient:
     def bootstrap(self) -> dict[str, Any]:
         return self._req("GET", "/api/bootstrap")
 
-    def get_messages(self, character_id: int, limit: int = 150) -> dict[str, Any]:
-        return self._req("GET", "/api/messages", params={"character_id": character_id, "limit": limit})
+    def get_messages(self, character_id: int, limit: int = 150, **edge: int) -> dict[str, Any]:
+        """The latest messages, or a page next to ``before_id`` / ``after_id``."""
+        return self._req(
+            "GET", "/api/messages", params={"character_id": character_id, "limit": limit, **edge}
+        )
+
+    def get_messages_around(self, message_id: int) -> dict[str, Any]:
+        return self._req("GET", "/api/messages/around", params={"message_id": message_id})
+
+    def search_messages(self, q: str, before_id: Optional[int] = None) -> dict[str, Any]:
+        params: dict[str, Any] = {"q": q}
+        if before_id is not None:
+            params["before_id"] = before_id
+        return self._req("GET", "/api/search", params=params)
 
     def send_message(self, character_id: int, text: str) -> dict[str, Any]:
         return self._req("POST", "/api/messages", json={"character_id": character_id, "text": text})

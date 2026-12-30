@@ -1114,18 +1114,32 @@ class Database:
             )
             return int(cur.rowcount)
 
-    def get_messages(self, character_id: int, limit: int = 100) -> list[dict[str, Any]]:
+    def get_messages(
+        self,
+        character_id: int,
+        limit: int = 100,
+        *,
+        before_id: Optional[int] = None,
+        after_id: Optional[int] = None,
+    ) -> list[dict[str, Any]]:
+        """Return messages oldest first: the latest ones, those just before ``before_id``,
+        or those just after ``after_id``. ``limit=-1`` means all."""
+        where, params = "character_id = ?", [character_id]
+        if before_id is not None:
+            where += " AND id < ?"
+            params.append(before_id)
+        if after_id is not None:
+            where += " AND id > ?"
+            params.append(after_id)
+        direction = "ASC" if after_id is not None else "DESC"
         with self._lock, self._connect() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT * FROM (
-                    SELECT * FROM messages
-                    WHERE character_id = ?
-                    ORDER BY id DESC
-                    LIMIT ?
+                    SELECT * FROM messages WHERE {where} ORDER BY id {direction} LIMIT ?
                 ) sub ORDER BY id ASC
                 """,
-                (character_id, limit),
+                (*params, limit),
             ).fetchall()
             lookup = self._build_char_summary_lookup(conn)
             return [self._row_to_message(r, lookup) for r in rows]

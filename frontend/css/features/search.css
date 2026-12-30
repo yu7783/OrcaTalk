@@ -1,0 +1,120 @@
+.sidebar.searching .character-list {
+  flex: 0 1 auto;
+  max-height: 38%;
+}
+
+.search-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.search-title {
+  position: sticky;
+  top: -4px;
+  padding: 9px 8px 6px;
+  background: var(--surface);
+  color: var(--text-sub);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.search-hit {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-hit:hover,
+.search-hit:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.search-hit-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.search-hit-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-hit-head time {
+  flex-shrink: 0;
+  color: var(--text-sub);
+  font-size: 10.5px;
+}
+
+.search-hit-text {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.search-hit mark {
+  border-radius: 3px;
+  background: #fde68a;
+  color: var(--text-strong);
+}
+
+.search-note {
+  padding: 8px;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.search-more {
+  width: 100%;
+  padding: 8px;
+  border: none;
+  background: transparent;
+  color: var(--accent-dark);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.return-latest {
+  position: absolute;
+  bottom: 84px;
+  left: 50%;
+  z-index: 5;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-dark);
+  box-shadow: var(--shadow-md);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.msg-row.focused .bubble {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+.chat-main {
+  position: relative;
+}

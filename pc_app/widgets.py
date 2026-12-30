@@ -419,6 +419,16 @@ class MessageBubbleRow(QWidget):
             root.addLayout(content_col)
             root.addStretch(1)
 
+    def flash(self) -> None:
+        """Highlight the row for a moment, after jumping to it."""
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setObjectName("flashRow")
+        self.setStyleSheet("#flashRow { background: #FDE68A; border: none; border-radius: 12px; }")
+        QTimer.singleShot(2200, self, self._end_flash)
+
+    def _end_flash(self) -> None:
+        self.setStyleSheet("background: transparent; border: none;")
+
     def _show_context_menu(self, pos: QPoint) -> None:
         menu = QMenu(self)
         copy_act = menu.addAction(make_icon("copy", TEXT_MAIN, 14), "メッセージをコピー")

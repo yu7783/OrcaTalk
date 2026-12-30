@@ -432,9 +432,12 @@ def create_app(db_path: Path | str = DB_PATH, worlds_dir: Path | str = WORLDS_DI
     async def get_messages(
         character_id: Optional[int] = Query(default=None),
         limit: int = Query(default=150, ge=1, le=500),
+        before_id: Optional[int] = Query(default=None),
+        after_id: Optional[int] = Query(default=None),
     ) -> dict[str, Any]:
         cid = character_id or db.get_active_character()["id"]
-        return {"character_id": cid, "messages": db.get_messages(cid, limit=limit)}
+        messages = db.get_messages(cid, limit=limit, before_id=before_id, after_id=after_id)
+        return {"character_id": cid, "messages": messages}
 
     @app.post("/api/messages")
     async def post_message(req: SendMessageRequest) -> dict[str, Any]:
