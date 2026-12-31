@@ -1105,6 +1105,125 @@ body {
   padding: 4px 0;
 }
 
+/* Pairing Screen */
+.pairing-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--chat-bg);
+  display: flex;
+  padding: 16px;
+  overflow-y: auto;
+  z-index: 80;
+}
+
+.pairing-card {
+  width: min(400px, 100%);
+  margin: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.pairing-header {
+  height: 60px;
+  padding: 0 20px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+
+.pairing-body {
+  padding: 20px;
+}
+
+.pairing-body h2 {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-strong);
+  margin-bottom: 6px;
+}
+
+.pairing-lead {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-sub);
+}
+
+.pairing-steps {
+  margin: 14px 0 16px;
+  padding: 12px 14px 12px 32px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.pairing-steps li + li {
+  margin-top: 6px;
+}
+
+.pairing-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.pairing-code {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 24px;
+  font-weight: 800;
+  font-family: inherit;
+  letter-spacing: 0.16em;
+  text-align: center;
+  background: var(--surface-muted);
+  color: var(--text-strong);
+  outline: none;
+}
+
+.pairing-code:focus {
+  border-color: var(--accent);
+  background: #fff;
+}
+
+.pairing-code::placeholder {
+  color: var(--text-muted);
+  font-weight: 600;
+  opacity: 0.6;
+}
+
+.pairing-error {
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--danger);
+}
+
+.pairing-submit {
+  width: 100%;
+  margin-top: 14px;
+  padding: 11px 14px;
+  font-size: 14px;
+}
+
+.pairing-submit:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* Toast */
 .toast-container {
   position: fixed;

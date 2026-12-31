@@ -170,8 +170,40 @@
     </div>
   </div>
 
+  <!-- Pairing Screen (devices other than the hub PC, shown when the API answers 401) -->
+  <div id="pairing-screen" class="pairing-screen hidden" role="dialog" aria-modal="true" aria-labelledby="pairing-title">
+    <form id="pairing-form" class="pairing-card" novalidate>
+      <div class="pairing-header">
+        <span class="brand-dot"></span>
+        <span class="brand-title">OrcaTalk</span>
+      </div>
+      <div class="pairing-body">
+        <h2 id="pairing-title">PCとペアリング</h2>
+        <p id="pairing-lead" class="pairing-lead"></p>
+        <ol class="pairing-steps">
+          <li>PCのOrcaTalkアプリで<strong>「スマホ接続・QRコード」</strong>を開く</li>
+          <li>表示された6桁コードを入力する（有効期限は5分）</li>
+        </ol>
+        <label class="pairing-label" for="pairing-code">6桁コード</label>
+        <input
+          id="pairing-code"
+          class="pairing-code"
+          type="text"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          maxlength="16"
+          placeholder="123 456"
+          aria-describedby="pairing-error"
+        />
+        <p id="pairing-error" class="pairing-error hidden" role="alert"></p>
+        <button id="btn-pairing-submit" class="btn-primary pairing-submit" type="submit">ペアリングする</button>
+      </div>
+    </form>
+  </div>
+
   <div id="toast-container" class="toast-container"></div>
 
+  <script src="/js/auth.js"></script>
   <script src="/js/sound.js"></script>
   <script src="/js/settings.js"></script>
   <script src="/js/world_store.js"></script>

@@ -6,7 +6,9 @@ import asyncio
 import base64
 import ipaddress
 import json
+import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Optional
@@ -206,6 +208,24 @@ def _extract_bearer(headers: Any) -> Optional[str]:
     if auth.lower().startswith("bearer "):
         return auth[7:].strip() or None
     return None
+
+
+class _RedactTokenFilter(logging.Filter):
+    """Hide device tokens in uvicorn's log: browsers can only send them in the /ws URL."""
+
+    _TOKEN_RE = re.compile(r"([?&]token=)[^&\s\"]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                self._TOKEN_RE.sub(r"\1***", a) if isinstance(a, str) else a
+                for a in record.args
+            )
+        return True
+
+
+for _name in ("uvicorn.error", "uvicorn.access"):
+    logging.getLogger(_name).addFilter(_RedactTokenFilter())
 
 
 def create_app(db_path: Path | str = DB_PATH) -> FastAPI:

@@ -32,7 +32,7 @@ window.WorldStoreUI = (() => {
     if (refresh) params.set("refresh", "true");
 
     try {
-      const resp = await fetch(`/api/worlds/catalog?${params.toString()}`);
+      const resp = await window.OrcaAuth.fetch(`/api/worlds/catalog?${params.toString()}`);
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
         throw new Error(err.detail || `HTTP ${resp.status}`);
@@ -53,7 +53,7 @@ window.WorldStoreUI = (() => {
     btn.disabled = true;
     btn.textContent = "追加中...";
     try {
-      const resp = await fetch("/api/worlds/install", {
+      const resp = await window.OrcaAuth.fetch("/api/worlds/install", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

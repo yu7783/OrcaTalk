@@ -1,7 +1,8 @@
-const CACHE_NAME = "orcatalk-static-v2";
+const CACHE_NAME = "orcatalk-static-v3";
 const STATIC_ASSETS = [
   "/",
   "/css/style.css",
+  "/js/auth.js",
   "/js/sound.js",
   "/js/settings.js",
   "/js/world_store.js",

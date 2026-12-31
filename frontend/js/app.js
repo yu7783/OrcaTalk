@@ -53,7 +53,7 @@
   }
 
   async function api(url, options = {}) {
-    const resp = await fetch(url, {
+    const resp = await window.OrcaAuth.fetch(url, {
       headers: { "Content-Type": "application/json" },
       ...options,
     });
@@ -64,7 +64,9 @@
         const parsed = JSON.parse(body).detail;
         if (parsed) detail = typeof parsed === "string" ? parsed : "入力内容を確認してください";
       } catch (_) {}
-      throw new Error(detail || `HTTP ${resp.status}`);
+      const err = new Error(detail || `HTTP ${resp.status}`);
+      err.status = resp.status;
+      throw err;
     }
     return resp.json();
   }
@@ -558,12 +560,29 @@
   // ------------------------------------------------------------------
   // WebSocket Connection
   // ------------------------------------------------------------------
+  let reconnectTimer = null;
+
+  function disconnectWebSocket() {
+    clearTimeout(reconnectTimer);
+    const ws = state.ws;
+    state.ws = null;
+    state.wsConnected = false;
+    dom.wsDot.className = "ws-dot offline";
+    if (ws) {
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.close();
+    }
+  }
+
   function connectWebSocket() {
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${proto}//${location.host}/ws`);
+    disconnectWebSocket();
+    const ws = new WebSocket(window.OrcaAuth.wsUrl());
+    let opened = false;
     state.ws = ws;
 
     ws.onopen = () => {
+      opened = true;
       state.wsConnected = true;
       state.reconnectAttempts = 0;
       dom.wsDot.className = "ws-dot online";
@@ -666,7 +685,10 @@
       dom.wsDot.className = "ws-dot offline";
       const wait = Math.min(1000 * 2 ** state.reconnectAttempts, 10000);
       state.reconnectAttempts += 1;
-      setTimeout(connectWebSocket, wait);
+      reconnectTimer = setTimeout(connectWebSocket, wait);
+      // A rejected token looks like any other failed handshake here (code 1006), so ask
+      // the REST API: its 401 opens the pairing screen, which also stops this retry.
+      if (!opened) api("/api/schedule/status").catch(() => {});
     };
   }
 
@@ -844,6 +866,7 @@
     // Most actions are fire-and-forget event handlers: surface their failures.
     window.addEventListener("unhandledrejection", (e) => {
       console.error(e.reason);
+      if (e.reason?.status === 401) return; // the pairing screen is already showing
       showToast(`エラー: ${e.reason?.message || "処理に失敗しました"}`);
     });
     document.addEventListener("visibilitychange", markActiveSeen);
@@ -936,7 +959,7 @@
 
     // Periodic status refresh every 30s so level badge & cooldown stay live
     setInterval(async () => {
-      if (!state.activeCharacter) return;
+      if (!state.activeCharacter || window.OrcaAuth.isPairing()) return;
       try {
         const res = await api(`/api/schedule/status?character_id=${state.activeCharacter.id}`);
         state.status = res.status;
@@ -945,9 +968,22 @@
     }, 30000);
   }
 
+  async function start() {
+    try {
+      await bootstrap();
+    } catch (err) {
+      if (err.status === 401) return; // the pairing screen calls start() again
+      console.error(err);
+      showToast("初期化に失敗しました");
+      return;
+    }
+    connectWebSocket();
+  }
+
   async function init() {
     updateSoundIcon();
     bindEvents();
+    window.OrcaAuth.init({ onRequired: disconnectWebSocket, onPaired: start });
     window.OrcaSettings.init(state, {
       api,
       bootstrap,
@@ -969,8 +1005,7 @@
       },
     });
 
-    await bootstrap();
-    connectWebSocket();
+    await start();
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
