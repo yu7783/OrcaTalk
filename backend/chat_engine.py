@@ -22,6 +22,7 @@ from backend.attachments import (
 )
 from backend.database import Database, utc_or_local_iso
 from backend.generation_queue import (
+    PRIORITY_BACKGROUND,
     PRIORITY_MANUAL,
     PRIORITY_PROACTIVE,
     PRIORITY_SOCIAL,
@@ -36,7 +37,8 @@ from backend.llm_client import (
     is_retryable_pre_token_error,
     reserve_output_tokens,
 )
-from backend.long_memory import LongMemory
+from backend.long_memory import LongMemory, perfect_members
+from backend.memory_summary import SummaryJob, clean_note, plan_job
 from backend.prompt_builder import (
     build_attachment_messages,
     build_chat_messages,
@@ -311,6 +313,7 @@ class ChatEngine:
             max_concurrency=max_concurrent_generations
         )
         self._llm_not_ready_logged: bool = False
+        self._next_memory_check: Optional[datetime] = None
 
         self._reply_locks: dict[int, asyncio.Lock] = {}
         self._pending_read_tasks: dict[int, asyncio.Task[None]] = {}
@@ -1877,6 +1880,13 @@ class ChatEngine:
                         )
                         settings = updated
 
+                    if self._next_memory_check is None or now >= self._next_memory_check:
+                        # Work through a backlog step by step, otherwise look twice a minute.
+                        # After an error, leave the LLM alone for a while.
+                        self._next_memory_check = now + timedelta(minutes=10)
+                        busy = await self.summarize_old_chats(settings, now)
+                        self._next_memory_check = now + timedelta(seconds=0 if busy else 30)
+
                     if not boost["active"] and not settings.get("proactive_enabled", True):
                         continue
 
@@ -1935,6 +1945,86 @@ class ChatEngine:
                     )
         except asyncio.CancelledError:
             return
+
+    async def _write_memory_note(self, job: SummaryJob, settings: dict[str, Any]) -> str:
+        raw: list[str] = []
+        thought_filter = _ThoughtFilter()
+        async with self.generation_queue.slot(
+            character_id=job.character_id, kind="memory", priority=PRIORITY_BACKGROUND
+        ):
+            async for chunk in self.llm_client.stream_chat_completions(
+                job.messages,
+                {
+                    **settings,
+                    "max_tokens": 400,
+                    "temperature": 0.2,
+                    "presence_penalty": 0.0,
+                    "micro_thinking_max_budget": 100,
+                    "llm_cache_prompt": False,
+                },
+            ):
+                raw.append(thought_filter.feed(chunk))
+        raw.append(thought_filter.flush())
+        return "".join(raw)
+
+    async def summarize_old_chats(self, settings: dict[str, Any], now: datetime) -> bool:
+        """Condense one piece of an old chat while nobody is talking. Returns False if idle.
+
+        Only for characters who forget like people do. It gives way to the user at any time.
+        """
+        if not (
+            settings.get("memory_recall_enabled", True)
+            and settings.get("memory_summary_enabled", True)
+        ):
+            return False
+        if self.generation_queue.is_busy() or self._has_active_passive_replies():
+            return False
+        latest = self.db.get_latest_message_time()
+        if latest and abs((now - datetime.fromisoformat(latest).replace(tzinfo=None)).total_seconds()) < 60:
+            return False
+        for character in self.db.list_characters():
+            members = (
+                self.db.get_group_members(int(character["id"])) if character.get("is_group") else []
+            )
+            if perfect_members(character, members):
+                continue
+            job = plan_job(self.db, character, settings)
+            if job is not None:
+                break
+        else:
+            return False
+
+        note = ""
+        if job.source:
+            if not await self._is_llm_ready(settings):
+                return False
+            writing = asyncio.create_task(self._write_memory_note(job, settings))
+            try:
+                while not writing.done():
+                    await asyncio.wait({writing}, timeout=0.2)
+                    if self.generation_queue.pending_count or self._has_active_passive_replies():
+                        return True
+            finally:
+                writing.cancel()  # also closes the request, so the LLM is free again
+            raw = writing.result()
+            if not raw.strip():
+                raise RuntimeError("記憶の要約が空でした")
+            note = clean_note(raw, job)
+        saved = self.db.add_memory_note(
+            character_id=job.character_id,
+            layer=job.layer,
+            content=note,
+            first_message_id=job.first_message_id,
+            last_message_id=job.last_message_id,
+            first_at=job.first_at,
+            last_at=job.last_at,
+            replaces=job.replaces,
+        )
+        if saved:
+            await self._log_debug(
+                "古い会話を記憶に要約", {"character_id": job.character_id, "layer": job.layer, "note": note}
+            )
+        return True
 
     async def evaluate_proactive_all(
         self,

@@ -1,9 +1,9 @@
 """Long-term chat memory: RPAC (Recursive Paced Abstract Context) adapted to a messenger.
 
 PAC  the static system prompt and few-shots (prompt_builder).
-RAC  ``LongMemory.record``: what the user said about themselves, quoted verbatim.
-     No LLM summaries: they cost minutes of GPU time, and a summary of a summary drifts
-     away from what was really said.
+RAC  ``LongMemory.record``: notes that fade from layer to layer (memory_summary.py). For
+     characters with perfect memory, and for messages without a note yet, what the user said
+     about themselves is quoted verbatim instead.
 NC   the recent bubbles, evicted in blocks (``Database.get_history_window``). The record
      changes only together with that block, so the prompt prefix stays KV-cached.
 Recall slot  ``LongMemory.recall``: older exchanges found by BM25, for this turn only.
@@ -25,12 +25,14 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, NamedTuple, Optional
 
+from backend.memory_summary import format_notes
 from backend.rag import _kata_to_hira
 
 # "Xの瞬間記憶" describes someone else, and "完全記憶ではない" denies it.
 _PERFECT_RE = re.compile(
     r"(?<!の)(?<!の[『「])(?:瞬間|完全|絶対|映像|写真|直観像)記憶(?!(?:能力)?[』」]?(?:では|じゃ|が|は)な)"
-    r"|一度(?:見|聞)[^。\n]{0,12}(?:忘れな|忘れられな|忘れず|暗記でき|記憶でき)"
+    r"|(?:一度(?:見|聞|読)|見聞きした)[^。\n]{0,12}(?:忘れな|忘れられな|忘れず|暗記でき|記憶でき|記憶して)"
+    r"|カメラアイ|超記憶|ハイパーサイメシア|hyperthymesia"
     r"|(?:photographic|eidetic|perfect|total) (?:memory|recall)",
     re.IGNORECASE,
 )
@@ -59,7 +61,7 @@ class MemoryProfile:
     min_score: float
 
 
-NORMAL = MemoryProfile(hits=3, recall_chars=450, record_chars=400, bubble_chars=70, min_score=8.0)
+NORMAL = MemoryProfile(hits=3, recall_chars=450, record_chars=800, bubble_chars=70, min_score=8.0)
 PERFECT = MemoryProfile(hits=6, recall_chars=900, record_chars=700, bubble_chars=120, min_score=5.0)
 
 
@@ -301,21 +303,38 @@ class LongMemory:
         n_ctx: int,
         max_chars: int,
     ) -> str:
-        """Quote the user's lasting facts from before ``history``.
+        """Return what is always remembered from before ``history``.
 
         The text depends only on messages that already left the window, so it stays identical
-        from turn to turn until the next block leaves.
+        from turn to turn until the next block leaves or a note is added.
         """
-        names = perfect_members(character, members)
-        profile = _profile(bool(names), n_ctx)
-        before_id = int(history[0]["id"])
+        perfect = bool(perfect_members(character, members))
+        max_chars = min(_profile(perfect, n_ctx).record_chars, max_chars)
+        room_id, before_id = int(character["id"]), int(history[0]["id"])
+        notes = [] if perfect else self.db.list_memory_notes(room_id)
+        notes = [n for n in notes if n["last_message_id"] < before_id]
+        covered = max((n["last_message_id"] for n in notes), default=0)
         with self._lock:
-            facts = [f for f in self._room(int(character["id"])).facts if f.message_id < before_id]
-        return _format_record(
-            facts,
-            character.get("user_name") or "相手",
-            min(profile.record_chars, max_chars),
-            bool(names),
+            facts = [f for f in self._room(room_id).facts if covered < f.message_id < before_id]
+        remembered = format_notes(notes, max_chars)
+        quotes = _format_facts(
+            facts, max_chars - len(remembered) if perfect else min(400, max_chars - len(remembered)), perfect
+        )
+        user = character.get("user_name") or "相手"
+        blocks = []
+        if remembered:
+            blocks.append(
+                "これまでの会話で覚えていること（下ほど新しい。古いことほどぼんやりしていて、細部は覚えていない）:\n"
+                + remembered
+            )
+        if quotes:
+            blocks.append(f"以前の会話で{user}が話したこと（当時の発言の原文。下ほど新しい）:\n{quotes}")
+        if not blocks:
+            return ""
+        return (
+            "<record>\n食い違うときは新しいほうを信じ、今の会話で訂正されたらそれに従う。用もないのに持ち出さない。\n"
+            + "\n".join(blocks)
+            + "\n</record>"
         )
 
     def recall(
@@ -436,7 +455,7 @@ def _recall_query(history: list[dict[str, Any]]) -> tuple[str, bool, bool]:
     return query, cue, asks
 
 
-def _format_record(facts: list[_Fact], user: str, max_chars: int, perfect: bool) -> str:
+def _format_facts(facts: list[_Fact], max_chars: int, perfect: bool) -> str:
     """Keep the most telling facts that fit, newest first among equals, listed oldest first."""
     chosen: list[tuple[int, str]] = []
     seen: set[str] = set()
@@ -450,15 +469,7 @@ def _format_record(facts: list[_Fact], user: str, max_chars: int, perfect: bool)
         seen.add(fact.text)
         total += len(line) + 1
         chosen.append((fact.message_id, line))
-    if not chosen:
-        return ""
-    chosen.sort()
-    return (
-        f"<record>\n以前の会話で{user}が話したこと（当時の発言の原文。下ほど新しい。食い違うときは新しいほうを信じ、"
-        "今の会話で訂正されたらそれに従う。用もないのに持ち出さない）:\n"
-        + "\n".join(line for _, line in chosen)
-        + "\n</record>"
-    )
+    return "\n".join(line for _, line in sorted(chosen))
 
 
 def perfect_memory_rule(names: list[str], is_group: bool) -> str:
@@ -468,7 +479,7 @@ def perfect_memory_rule(names: list[str], is_group: bool) -> str:
         "【記憶の扱い（厳守）】\n"
         f"{who}は見聞きしたことを忘れない。過去の発言・約束・日時に触れるときは、この会話、<record>、"
         "「思い出した過去の会話」に実際にあるものだけを、言葉も日時も変えずに使うこと。"
-        "そこに無い過去の発言や出来事を「記録してある」と作り出さないこと（会話例の中の出来事も実際の記録ではない）。"
+        "そこに無い過去の発言や出来事を、覚えているふりで作り出さないこと（会話例の中の出来事も実際の記録ではない）。"
     )
 
 

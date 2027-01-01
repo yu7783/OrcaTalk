@@ -343,8 +343,8 @@ class SettingsDialog(QDialog):
         self._char_scenario = QLineEdit()
         self._char_memory = QComboBox()
         self._char_memory.addItem("自動（人格の説明から判定）", "auto")
-        self._char_memory.addItem("ふつう（自然にうろ覚え）", "normal")
-        self._char_memory.addItem("完全記憶（日時や言葉まで正確）", "perfect")
+        self._char_memory.addItem("ふつう（古いことほど、ぼやける）", "normal")
+        self._char_memory.addItem("完全記憶（要約せず、言葉も日時も正確）", "perfect")
         self._char_avatar_text = QLineEdit()
         self._char_avatar_text.setMaxLength(2)
         self._char_avatar_text.setFixedWidth(68)
@@ -581,6 +581,8 @@ class SettingsDialog(QDialog):
         self._rag_minscore.setSingleStep(0.01)
         self._rag_emb = QCheckBox("llama-server Embeddings併用（--embedding起動時）")
         self._memory_recall = QCheckBox("長期記憶: 履歴の外の古い会話も思い出す")
+        self._memory_summary = QCheckBox("会話が止まっている間に、古い会話をAIで要約する（完全記憶のキャラは除く）")
+        self._memory_recall.toggled.connect(self._memory_summary.setEnabled)
         self._share_group_mem = QCheckBox("グループチャットの内容を個人チャットにも引き継ぐ")
         self._attachments_enabled = QCheckBox("キャラからの添付ファイル送信（.md / .txt）を有効にする")
         self._cross_char_enabled = QCheckBox("キャラ同士の相談・会話・データ共有を有効にする")
@@ -592,6 +594,7 @@ class SettingsDialog(QDialog):
         cfg_form.addRow("最小スコア閾値:", self._rag_minscore)
         cfg_form.addRow(self._rag_emb)
         cfg_form.addRow(self._memory_recall)
+        cfg_form.addRow(self._memory_summary)
         cfg_form.addRow(self._share_group_mem)
         cfg_form.addRow(self._attachments_enabled)
         cfg_form.addRow(self._cross_char_enabled)
@@ -669,6 +672,8 @@ class SettingsDialog(QDialog):
         self._rag_minscore.setValue(float(s.get("rag_min_score", 0.12)))
         self._rag_emb.setChecked(bool(s.get("rag_use_embeddings", False)))
         self._memory_recall.setChecked(bool(s.get("memory_recall_enabled", True)))
+        self._memory_summary.setChecked(bool(s.get("memory_summary_enabled", True)))
+        self._memory_summary.setEnabled(self._memory_recall.isChecked())
         self._share_group_mem.setChecked(bool(s.get("share_group_memory_to_solo", True)))
         self._attachments_enabled.setChecked(bool(s.get("attachments_enabled", True)))
         self._cross_char_enabled.setChecked(bool(s.get("cross_char_interaction_enabled", True)))
@@ -716,6 +721,7 @@ class SettingsDialog(QDialog):
                 "rag_min_score": round(self._rag_minscore.value(), 3),
                 "rag_use_embeddings": self._rag_emb.isChecked(),
                 "memory_recall_enabled": self._memory_recall.isChecked(),
+                "memory_summary_enabled": self._memory_summary.isChecked(),
                 "share_group_memory_to_solo": self._share_group_mem.isChecked(),
                 "attachments_enabled": self._attachments_enabled.isChecked(),
                 "cross_char_interaction_enabled": self._cross_char_enabled.isChecked(),

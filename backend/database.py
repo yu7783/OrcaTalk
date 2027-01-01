@@ -162,6 +162,18 @@ class Database:
                     FOREIGN KEY(character_id) REFERENCES characters(id) ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS memory_notes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    character_id INTEGER NOT NULL,
+                    layer INTEGER NOT NULL,
+                    content TEXT NOT NULL,
+                    first_message_id INTEGER NOT NULL,
+                    last_message_id INTEGER NOT NULL,
+                    first_at TEXT NOT NULL,
+                    last_at TEXT NOT NULL,
+                    FOREIGN KEY(character_id) REFERENCES characters(id) ON DELETE CASCADE
+                );
+
                 CREATE TABLE IF NOT EXISTS messages (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     character_id INTEGER NOT NULL,
@@ -1205,6 +1217,70 @@ class Database:
             for r in rows
         ]
 
+    def get_messages_between(
+        self, character_id: int, after_id: int, before_id: int, limit: int
+    ) -> list[dict[str, Any]]:
+        """Return the oldest ``limit`` messages strictly between two message ids."""
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM messages WHERE character_id = ? AND id > ? AND id < ?
+                ORDER BY id LIMIT ?
+                """,
+                (character_id, after_id, before_id, limit),
+            ).fetchall()
+            lookup = self._build_char_summary_lookup(conn)
+            return [self._row_to_message(r, lookup) for r in rows]
+
+    def get_latest_message_time(self) -> Optional[str]:
+        """When the last message of any room was written."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT created_at FROM messages ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        return row["created_at"] if row else None
+
+    def list_memory_notes(self, character_id: int) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM memory_notes WHERE character_id = ? ORDER BY last_message_id",
+                (character_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def add_memory_note(
+        self,
+        *,
+        character_id: int,
+        layer: int,
+        content: str,
+        first_message_id: int,
+        last_message_id: int,
+        first_at: str,
+        last_at: str,
+        replaces: list[int],
+    ) -> bool:
+        """Store a note in place of the ones it was made from.
+
+        Returns False without changes if the chat was cleared while the note was being written.
+        """
+        with self._lock, self._connect() as conn:
+            if not conn.execute(
+                "SELECT 1 FROM messages WHERE id = ? AND character_id = ?",
+                (last_message_id, character_id),
+            ).fetchone():
+                return False
+            conn.executemany("DELETE FROM memory_notes WHERE id = ?", [(i,) for i in replaces])
+            conn.execute(
+                """
+                INSERT INTO memory_notes (
+                    character_id, layer, content, first_message_id, last_message_id, first_at, last_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (character_id, layer, content, first_message_id, last_message_id, first_at, last_at),
+            )
+        return True
+
     def get_messages_around(self, character_id: int, message_id: int) -> list[dict[str, Any]]:
         """Return a message with the one before and the one after it, oldest first."""
         with self._lock, self._connect() as conn:
@@ -1275,6 +1351,7 @@ class Database:
     def clear_messages(self, character_id: int) -> None:
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM messages WHERE character_id = ?", (character_id,))
+            conn.execute("DELETE FROM memory_notes WHERE character_id = ?", (character_id,))
             conn.execute(
                 """
                 INSERT INTO runtime_state (character_id, proactive_unanswered_count, last_proactive_at, last_interaction_at)

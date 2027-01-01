@@ -269,8 +269,8 @@ window.OrcaSettings = (() => {
           <label>記憶力（過去の会話の思い出し方）</label>
           <select id="char-memory">
             <option value="auto" ${!["normal", "perfect"].includes(c.memory_mode) ? "selected" : ""}>自動（人格の説明から判定）</option>
-            <option value="normal" ${c.memory_mode === "normal" ? "selected" : ""}>ふつう（自然にうろ覚え）</option>
-            <option value="perfect" ${c.memory_mode === "perfect" ? "selected" : ""}>完全記憶（日時や言葉まで正確）</option>
+            <option value="normal" ${c.memory_mode === "normal" ? "selected" : ""}>ふつう（古いことほど、ぼやける）</option>
+            <option value="perfect" ${c.memory_mode === "perfect" ? "selected" : ""}>完全記憶（要約せず、言葉も日時も正確）</option>
           </select>
         </div>`}
         <div class="form-field">
@@ -449,6 +449,10 @@ window.OrcaSettings = (() => {
     const settings = stateRef.settings || {};
     const loreList = stateRef.lore || [];
     const editingItem = loreList.find((x) => x.id === editingLoreId) || null;
+    const memoryLevel =
+      settings.memory_recall_enabled === false ? "off"
+      : settings.memory_summary_enabled === false ? "search"
+      : "summary";
 
     let html = `<div class="panel-card">
       <h3>RAG（背景知識・記憶検索）設定</h3>
@@ -478,8 +482,9 @@ window.OrcaSettings = (() => {
         <div class="form-field">
           <label>過去の会話の長期記憶</label>
           <select id="rag-memory">
-            <option value="true" ${settings.memory_recall_enabled !== false ? "selected" : ""}>ON（履歴の外の会話も思い出す）</option>
-            <option value="false" ${settings.memory_recall_enabled === false ? "selected" : ""}>OFF</option>
+            <option value="summary" ${memoryLevel === "summary" ? "selected" : ""}>ON（要約＋検索）</option>
+            <option value="search" ${memoryLevel === "search" ? "selected" : ""}>検索だけ（AIに要約させない）</option>
+            <option value="off" ${memoryLevel === "off" ? "selected" : ""}>OFF</option>
           </select>
         </div>
       </div>
@@ -565,7 +570,8 @@ window.OrcaSettings = (() => {
         rag_top_k: numValue("rag-topk"),
         rag_min_score: numValue("rag-minscore"),
         rag_use_embeddings: document.getElementById("rag-use-emb").value === "true",
-        memory_recall_enabled: document.getElementById("rag-memory").value === "true",
+        memory_recall_enabled: document.getElementById("rag-memory").value !== "off",
+        memory_summary_enabled: document.getElementById("rag-memory").value !== "search",
       });
     });
 
