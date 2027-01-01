@@ -68,7 +68,7 @@ function makePage({ needsAuth = true, stored = null, storageBlocked = false } = 
     static OPEN = 1;
     constructor(url) { this.url = url; this.readyState = 0; sockets.push(this); }
     open() { this.readyState = 1; this.onopen(); }
-    drop() { this.readyState = 3; this.onclose?.({ code: 1006 }); }
+    drop(code = 1006) { this.readyState = 3; this.onclose?.({ code }); }
     close() { this.readyState = 3; this.closed = true; }
   }
 
@@ -174,6 +174,16 @@ const cases = {
     await page.submit("012345");
     assert.equal(page.pairingShown(), false);
     assert.match(page.sockets.at(-1).url, /token=token-new$/);
+  },
+  async "a socket closed by the PC on revocation returns to pairing at once"() {
+    const page = makePage({ stored: "token-old" });
+    await tick();
+    page.sockets[0].open();
+    page.hub.validTokens.clear();
+    page.sockets[0].drop(4401);
+    await tick();
+    assert.equal(page.pairingShown(), true);
+    assert.equal(page.pendingReconnects(), 0);
   },
   async "revocation found by the REST API closes the open socket"() {
     const page = makePage({ stored: "token-old" });

@@ -680,15 +680,15 @@
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       state.wsConnected = false;
       dom.wsDot.className = "ws-dot offline";
       const wait = Math.min(1000 * 2 ** state.reconnectAttempts, 10000);
       state.reconnectAttempts += 1;
       reconnectTimer = setTimeout(connectWebSocket, wait);
-      // A rejected token looks like any other failed handshake here (code 1006), so ask
-      // the REST API: its 401 opens the pairing screen, which also stops this retry.
-      if (!opened) api("/api/schedule/status").catch(() => {});
+      // 4401: the PC revoked this device. A rejected handshake only reports 1006, like any
+      // other failure. Ask the REST API: its 401 opens the pairing screen and stops this retry.
+      if (!opened || event.code === 4401) api("/api/schedule/status").catch(() => {});
     };
   }
 

@@ -249,12 +249,30 @@ class ConnectionManager:
 
     def __init__(self) -> None:
         self.active_connections: list[WebSocket] = []
+        self._device_ids: dict[WebSocket, int] = {}
 
-    async def connect(self, websocket: WebSocket) -> None:
-        await websocket.accept()
+    async def connect(self, websocket: WebSocket, device_id: Optional[int] = None) -> None:
+        # Registered before the first await, so a revocation during the handshake is not missed.
+        if device_id is not None:
+            self._device_ids[websocket] = device_id
+        try:
+            await websocket.accept()
+        except BaseException:
+            self._device_ids.pop(websocket, None)
+            raise
         self.active_connections.append(websocket)
 
+    async def close_device(self, device_id: int) -> None:
+        """Close every socket opened with the token of a device that was just revoked."""
+        for ws in [w for w, d in self._device_ids.items() if d == device_id]:
+            self.disconnect(ws)
+            try:
+                await ws.close(code=4401, reason="Unauthorized")
+            except Exception:
+                pass
+
     def disconnect(self, websocket: WebSocket) -> None:
+        self._device_ids.pop(websocket, None)
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
 

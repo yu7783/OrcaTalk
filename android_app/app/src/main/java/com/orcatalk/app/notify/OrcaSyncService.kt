@@ -169,6 +169,11 @@ class OrcaSyncService : Service() {
                         closedSignal.complete(response?.code ?: 0)
                     }
 
+                    // OkHttp reports onClosed only after this side has answered the close.
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        webSocket.close(code, null)
+                    }
+
                     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                         updateFgNotification(connected = false)
                         closedSignal.complete(code)

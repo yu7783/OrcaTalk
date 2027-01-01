@@ -350,13 +350,15 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
     async def websocket_endpoint(websocket: WebSocket) -> None:
         client_host = websocket.client.host if websocket.client else None
         is_local = is_local_trusted_request(client_host, websocket.headers)
+        device: Optional[dict[str, Any]] = None
         if not is_local and db.get_settings().get("require_auth_remote", True):
             token = _extract_bearer(websocket.headers) or websocket.query_params.get("token")
-            if not pairing_mgr.verify_bearer(token):
+            device = pairing_mgr.verify_bearer(token)
+            if not device:
                 await websocket.close(code=4401, reason="Unauthorized")
                 return
 
-        await ws_manager.connect(websocket)
+        await ws_manager.connect(websocket, device_id=device["id"] if device else None)
         try:
             active_char = db.get_active_character()
             remote_st = remote_mgr.get_status(db.get_settings())
@@ -929,6 +931,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         ok = db.revoke_paired_device(device_id)
         if not ok:
             raise HTTPException(status_code=404, detail="Device not found")
+        await ws_manager.close_device(device_id)
         return {"ok": True}
 
     @app.get("/api/remote/status")

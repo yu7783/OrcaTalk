@@ -69,6 +69,27 @@ class WebPairingHubTests(unittest.TestCase):
         self.assertEqual(self.phone.get("/api/schedule/status", headers=auth).status_code, 401)
         self._assert_ws_rejected(f"/ws?token={token}")
 
+    def test_revoking_a_device_closes_only_its_open_sockets(self) -> None:
+        def pair(name: str) -> dict:
+            code = self.pc.post("/api/pair/create").json()["code"]
+            return self.phone.post("/api/pair/claim", json={"code": code, "device_name": name}).json()
+
+        gone, kept = pair("gone"), pair("kept")
+        with (
+            self.phone.websocket_connect(f"/ws?token={gone['device_token']}") as gone_ws,
+            self.phone.websocket_connect(f"/ws?token={kept['device_token']}") as kept_ws,
+            self.pc.websocket_connect("/ws") as pc_ws,
+        ):
+            for ws in (gone_ws, kept_ws, pc_ws):
+                self.assertEqual(ws.receive_json()["type"], "init_state")
+            self.pc.delete(f"/api/pair/devices/{gone['device_id']}")
+            with self.assertRaises(WebSocketDisconnect) as closed:
+                gone_ws.receive_json()
+            self.assertEqual(closed.exception.code, 4401)
+            for ws in (kept_ws, pc_ws):
+                ws.send_json({"type": "ping"})
+                self.assertEqual(ws.receive_json()["type"], "pong")
+
     def test_query_token_is_not_accepted_by_the_rest_api(self) -> None:
         code = self.pc.post("/api/pair/create").json()["code"]
         token = self.phone.post("/api/pair/claim", json={"code": code}).json()["device_token"]
