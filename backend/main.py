@@ -11,7 +11,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -62,6 +62,7 @@ class CharacterPayload(BaseModel):
     speech_style: str = ""
     ng_rules: str = ""
     author_note: str = ""
+    memory_mode: Literal["auto", "normal", "perfect"] = "auto"
     relationship_stage: str = ""
     current_mood: str = ""
     current_scenario: str = ""

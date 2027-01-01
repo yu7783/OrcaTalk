@@ -60,6 +60,26 @@ def _coerce_setting(key: str, value: Any) -> tuple[bool, Any]:
     return value is None or (isinstance(value, int) and not isinstance(value, bool)), value
 
 
+def _memory_mode(value: Any) -> str:
+    return value if value in ("normal", "perfect") else "auto"
+
+
+def _history_sizes(settings: dict[str, Any]) -> tuple[int, int]:
+    """Return (fewest messages kept, how many leave the prompt at once).
+
+    The window moves between 15 and 24 messages for a ``history_limit`` of 20.
+    """
+    limit = max(4, int(settings.get("history_limit", 20)))
+    block = max(2, limit // 2)
+    return limit - block // 2, block
+
+
+def history_window_max(settings: dict[str, Any]) -> int:
+    """The most messages ``Database.get_history_window`` returns."""
+    fewest, block = _history_sizes(settings)
+    return fewest + block - 1
+
+
 class Database:
     """Thread-safe SQLite storage manager."""
 
@@ -120,6 +140,7 @@ class Database:
                     proactive_enabled INTEGER DEFAULT 1,
                     is_group INTEGER DEFAULT 0,
                     member_ids_json TEXT DEFAULT '[]',
+                    memory_mode TEXT DEFAULT 'auto',
                     is_active INTEGER DEFAULT 0,
                     created_at TEXT NOT NULL
                 );
@@ -233,6 +254,7 @@ class Database:
             "proactive_enabled": "ALTER TABLE characters ADD COLUMN proactive_enabled INTEGER DEFAULT 1",
             "is_group": "ALTER TABLE characters ADD COLUMN is_group INTEGER DEFAULT 0",
             "member_ids_json": "ALTER TABLE characters ADD COLUMN member_ids_json TEXT DEFAULT '[]'",
+            "memory_mode": "ALTER TABLE characters ADD COLUMN memory_mode TEXT DEFAULT 'auto'",
         }
         for col, sql in char_alters.items():
             if col not in char_cols:
@@ -272,9 +294,9 @@ class Database:
                 relationship_stage, current_mood,
                 current_scenario, example_dialogues_json, topic_seeds_json,
                 group_tag, source_world, is_favorite, is_muted, proactive_enabled,
-                is_group, member_ids_json,
+                is_group, member_ids_json, memory_mode,
                 is_active, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 name,
@@ -299,6 +321,7 @@ class Database:
                 1 if char_data.get("proactive_enabled", True) else 0,
                 1 if char_data.get("is_group", False) else 0,
                 json.dumps([int(x) for x in (char_data.get("member_ids") or [])]),
+                _memory_mode(char_data.get("memory_mode")),
                 1 if is_active else 0,
                 now,
             ),
@@ -561,6 +584,7 @@ class Database:
             "speech_style": (row["speech_style"] if "speech_style" in keys else "") or "",
             "ng_rules": (row["ng_rules"] if "ng_rules" in keys else "") or "",
             "author_note": (row["author_note"] if "author_note" in keys else "") or "",
+            "memory_mode": _memory_mode(row["memory_mode"] if "memory_mode" in keys else None),
             "relationship_stage": row["relationship_stage"] or "",
             "current_mood": row["current_mood"] or "",
             "current_scenario": row["current_scenario"] or "",
@@ -707,6 +731,7 @@ class Database:
             "speech_style": data.get("speech_style", existing.get("speech_style", "")),
             "ng_rules": data.get("ng_rules", existing.get("ng_rules", "")),
             "author_note": data.get("author_note", existing.get("author_note", "")),
+            "memory_mode": _memory_mode(data.get("memory_mode", existing["memory_mode"])),
             "relationship_stage": data.get("relationship_stage", existing["relationship_stage"]),
             "current_mood": data.get("current_mood", existing["current_mood"]),
             "current_scenario": data.get("current_scenario", existing["current_scenario"]),
@@ -741,6 +766,7 @@ class Database:
                     speech_style = :speech_style,
                     ng_rules = :ng_rules,
                     author_note = :author_note,
+                    memory_mode = :memory_mode,
                     relationship_stage = :relationship_stage,
                     current_mood = :current_mood,
                     current_scenario = :current_scenario,
@@ -1126,6 +1152,72 @@ class Database:
                 ) sub ORDER BY id ASC
                 """,
                 (character_id, limit),
+            ).fetchall()
+            lookup = self._build_char_summary_lookup(conn)
+            return [self._row_to_message(r, lookup) for r in rows]
+
+    def get_history_window(
+        self, character_id: int, settings: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Return about the latest ``history_limit`` messages, oldest first.
+
+        The start moves one block at a time instead of with every message. Between moves the
+        prompt only grows at its end, so the LLM server can reuse its cached prefix.
+        """
+        fewest, block = _history_sizes(settings)
+        with self._lock, self._connect() as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM messages WHERE character_id = ?", (character_id,)
+            ).fetchone()[0]
+            skip = max(0, total - fewest) // block * block
+            rows = conn.execute(
+                "SELECT * FROM messages WHERE character_id = ? ORDER BY id LIMIT -1 OFFSET ?",
+                (character_id, skip),
+            ).fetchall()
+            lookup = self._build_char_summary_lookup(conn)
+            return [self._row_to_message(r, lookup) for r in rows]
+
+    def count_messages(self, character_id: int) -> int:
+        with self._lock, self._connect() as conn:
+            return conn.execute(
+                "SELECT COUNT(*) FROM messages WHERE character_id = ?", (character_id,)
+            ).fetchone()[0]
+
+    def get_messages_for_index(
+        self, character_id: int, after_id: int = 0
+    ) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, role, content, metadata_json, created_at FROM messages
+                WHERE character_id = ? AND id > ? ORDER BY id
+                """,
+                (character_id, after_id),
+            ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "role": r["role"],
+                "content": r["content"],
+                "metadata": json.loads(r["metadata_json"] or "{}"),
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+
+    def get_messages_around(self, character_id: int, message_id: int) -> list[dict[str, Any]]:
+        """Return a message with the one before and the one after it, oldest first."""
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM (SELECT * FROM messages WHERE character_id = :c AND id <= :m
+                               ORDER BY id DESC LIMIT 2)
+                UNION ALL
+                SELECT * FROM (SELECT * FROM messages WHERE character_id = :c AND id > :m
+                               ORDER BY id LIMIT 1)
+                ORDER BY id
+                """,
+                {"c": character_id, "m": message_id},
             ).fetchall()
             lookup = self._build_char_summary_lookup(conn)
             return [self._row_to_message(r, lookup) for r in rows]
@@ -1695,6 +1787,7 @@ class Database:
                         speech_style = ?,
                         ng_rules = ?,
                         author_note = ?,
+                        memory_mode = CASE WHEN ? THEN ? ELSE memory_mode END,
                         relationship_stage = ?,
                         current_mood = ?,
                         current_scenario = ?,
@@ -1715,6 +1808,8 @@ class Database:
                         char_data.get("speech_style", ""),
                         char_data.get("ng_rules", ""),
                         char_data.get("author_note", ""),
+                        1 if "memory_mode" in char_data else 0,
+                        _memory_mode(char_data.get("memory_mode")),
                         char_data.get("relationship_stage", ""),
                         char_data.get("current_mood", ""),
                         char_data.get("current_scenario", "日常のチャット"),

@@ -36,6 +36,7 @@ from backend.llm_client import (
     is_retryable_pre_token_error,
     reserve_output_tokens,
 )
+from backend.long_memory import LongMemory
 from backend.prompt_builder import (
     build_attachment_messages,
     build_chat_messages,
@@ -301,6 +302,7 @@ class ChatEngine:
         max_concurrent_generations: int = 1,
     ) -> None:
         self.db = db
+        self.memory = LongMemory(db)
         self.llm_client = llm_client or LLMClient()
         self.ws_manager = ws_manager or ConnectionManager()
         self._typing_delay_fn = typing_delay_fn
@@ -773,8 +775,7 @@ class ChatEngine:
                             resolve_now(settings.get("debug_time_override", "")),
                             schedules,
                         )
-                        history_limit = max(10, int(settings.get("history_limit", 30)))
-                        history = self.db.get_messages(character_id, limit=history_limit)
+                        history = self.db.get_history_window(character_id, settings)
                         group_members = (
                             self.db.get_group_members(character_id)
                             if character.get("is_group")
@@ -809,6 +810,7 @@ class ChatEngine:
                         if hasattr(self.llm_client, "detect_n_ctx"):
                             await self.llm_client.detect_n_ctx(settings)
 
+                        recalled: list[dict[str, Any]] = []
                         openai_messages, rag_hits, _ = await build_chat_messages(
                             character=character,
                             history=history,
@@ -825,6 +827,8 @@ class ChatEngine:
                             group_memories=group_memories,
                             attachment_excerpt_fn=self._read_attachment_excerpt,
                             social_events=social_events,
+                            memory=self.memory,
+                            memory_log=recalled,
                         )
 
                         if interrupt_ev.is_set() or self.db.get_unread_user_messages(character_id):
@@ -840,6 +844,7 @@ class ChatEngine:
                                     "batched_count": batched_count,
                                     "group_memories": len(group_memories),
                                     "social_events": len(social_events),
+                                    "recalled": recalled,
                                     "rag_hits": [
                                         {
                                             "title": h["title"],
@@ -2389,8 +2394,7 @@ class ChatEngine:
             if not character:
                 return []
             settings = self.db.get_settings()
-            history_limit = max(10, int(settings.get("history_limit", 30)))
-            history = self.db.get_messages(character_id, limit=history_limit)
+            history = self.db.get_history_window(character_id, settings)
             group_members = (
                 self.db.get_group_members(character_id)
                 if character.get("is_group")
@@ -2476,6 +2480,7 @@ class ChatEngine:
                 attachment_excerpt_fn=self._read_attachment_excerpt,
                 social_events=social_events,
                 proactive_consult_seed=consult_seed,
+                memory=self.memory,
             )
 
             await self._log_debug(
@@ -2619,8 +2624,7 @@ class ChatEngine:
             sched_ctx = evaluate_schedule(
                 resolve_now(settings.get("debug_time_override", "")), schedules
             )
-            history_limit = max(10, int(settings.get("history_limit", 30)))
-            history = self.db.get_messages(target_cid, limit=history_limit)
+            history = self.db.get_history_window(target_cid, settings)
             lore_entries = self.db.list_lore(target_cid)
             group_memories = (
                 self.db.get_group_memories_for_character(target_cid, limit_per_group=40)
@@ -2645,6 +2649,7 @@ class ChatEngine:
                 group_memories=group_memories,
                 attachment_excerpt_fn=self._read_attachment_excerpt,
                 social_report_event=latest_ev,
+                memory=self.memory,
             )
 
             await self._log_debug(

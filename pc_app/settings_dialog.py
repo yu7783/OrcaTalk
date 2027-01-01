@@ -341,6 +341,10 @@ class SettingsDialog(QDialog):
         self._char_rel = QLineEdit()
         self._char_mood = QLineEdit()
         self._char_scenario = QLineEdit()
+        self._char_memory = QComboBox()
+        self._char_memory.addItem("自動（人格の説明から判定）", "auto")
+        self._char_memory.addItem("ふつう（自然にうろ覚え）", "normal")
+        self._char_memory.addItem("完全記憶（日時や言葉まで正確）", "perfect")
         self._char_avatar_text = QLineEdit()
         self._char_avatar_text.setMaxLength(2)
         self._char_avatar_text.setFixedWidth(68)
@@ -388,6 +392,7 @@ class SettingsDialog(QDialog):
         form.addRow("関係性ステージ:", self._char_rel)
         form.addRow("現在の気分:", self._char_mood)
         form.addRow("現在のシチュエーション:", self._char_scenario)
+        form.addRow("記憶力（過去の会話）:", self._char_memory)
         form.addRow("アイコン設定:", av_row)
         form.addRow("人格・背景プロンプト:", self._char_persona)
         form.addRow("口調・話し方ルール:", self._char_speech_style)
@@ -435,6 +440,10 @@ class SettingsDialog(QDialog):
         self._char_rel.setText(c.get("relationship_stage", ""))
         self._char_mood.setText(c.get("current_mood", ""))
         self._char_scenario.setText(c.get("current_scenario", ""))
+        self._char_memory.setCurrentIndex(
+            max(0, self._char_memory.findData(c.get("memory_mode", "auto")))
+        )
+        self._char_memory.setEnabled(not c.get("is_group"))  # groups use each member's own
         self._char_avatar_text.setText(c.get("avatar_text", ""))
         self._avatar_color = c.get("avatar_color", "#2391A6")
         self._pending_avatar_image = c.get("avatar_image", "")
@@ -504,6 +513,7 @@ class SettingsDialog(QDialog):
             "relationship_stage": self._char_rel.text().strip(),
             "current_mood": self._char_mood.text().strip(),
             "current_scenario": self._char_scenario.text().strip(),
+            "memory_mode": self._char_memory.currentData(),
             "avatar_text": self._char_avatar_text.text().strip(),
             "avatar_color": self._avatar_color,
             "avatar_image": self._pending_avatar_image,
@@ -570,6 +580,7 @@ class SettingsDialog(QDialog):
         self._rag_minscore.setRange(0.0, 1.0)
         self._rag_minscore.setSingleStep(0.01)
         self._rag_emb = QCheckBox("llama-server Embeddings併用（--embedding起動時）")
+        self._memory_recall = QCheckBox("長期記憶: 履歴の外の古い会話も思い出す")
         self._share_group_mem = QCheckBox("グループチャットの内容を個人チャットにも引き継ぐ")
         self._attachments_enabled = QCheckBox("キャラからの添付ファイル送信（.md / .txt）を有効にする")
         self._cross_char_enabled = QCheckBox("キャラ同士の相談・会話・データ共有を有効にする")
@@ -580,6 +591,7 @@ class SettingsDialog(QDialog):
         cfg_form.addRow("検索 Top-K:", self._rag_topk)
         cfg_form.addRow("最小スコア閾値:", self._rag_minscore)
         cfg_form.addRow(self._rag_emb)
+        cfg_form.addRow(self._memory_recall)
         cfg_form.addRow(self._share_group_mem)
         cfg_form.addRow(self._attachments_enabled)
         cfg_form.addRow(self._cross_char_enabled)
@@ -656,6 +668,7 @@ class SettingsDialog(QDialog):
         self._rag_topk.setValue(int(s.get("rag_top_k", 3)))
         self._rag_minscore.setValue(float(s.get("rag_min_score", 0.12)))
         self._rag_emb.setChecked(bool(s.get("rag_use_embeddings", False)))
+        self._memory_recall.setChecked(bool(s.get("memory_recall_enabled", True)))
         self._share_group_mem.setChecked(bool(s.get("share_group_memory_to_solo", True)))
         self._attachments_enabled.setChecked(bool(s.get("attachments_enabled", True)))
         self._cross_char_enabled.setChecked(bool(s.get("cross_char_interaction_enabled", True)))
@@ -702,6 +715,7 @@ class SettingsDialog(QDialog):
                 "rag_top_k": self._rag_topk.value(),
                 "rag_min_score": round(self._rag_minscore.value(), 3),
                 "rag_use_embeddings": self._rag_emb.isChecked(),
+                "memory_recall_enabled": self._memory_recall.isChecked(),
                 "share_group_memory_to_solo": self._share_group_mem.isChecked(),
                 "attachments_enabled": self._attachments_enabled.isChecked(),
                 "cross_char_interaction_enabled": self._cross_char_enabled.isChecked(),

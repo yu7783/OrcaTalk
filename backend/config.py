@@ -43,6 +43,8 @@ DEFAULT_SETTINGS = {
     "rag_use_embeddings": False,
     "rag_embedding_model": "",
     "share_group_memory_to_solo": True,
+    # Recall older chats beyond history_limit (backend/long_memory.py)
+    "memory_recall_enabled": True,
     # World Pack Repository
     "world_repo_url": DEFAULT_WORLD_REPO_URL,
     # Safe text attachments

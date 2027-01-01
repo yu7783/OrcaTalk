@@ -15,6 +15,9 @@
   - Events, consultations, and topics from **Group Chats** propagate in real time to **1-on-1 Solo Chats** (and vice versa via social relay events), so characters naturally remember what happened in the group room.
 - **Realistic Messenger UX**
   - Single LLM turns are streamed and split into discrete **multi-bubble messages** with natural read-receipt lag, reading pauses, and per-bubble typing indicator delays.
+- **Long-Term Memory (RPAC-style)**
+  - Chats older than the recent history are never summarized by the LLM. The app searches the original messages and quotes the matching ones, so small models neither lose nor distort what you told them. Nothing matches? The character is told so instead of making it up.
+  - Characters with perfect memory (set per character, or detected from a persona that says so) recall more, down to the exact date and wording. Everyone else remembers in a natural, slightly vague way. Clearing a chat also erases it from memory. An 8K+ context is recommended, especially for groups.
 - **Dual RAG Architecture (`CharacterRAG` + `DataRAG`)**
   - Separates **`CharacterRAG`** (personality, speech quirks, personal memories) from **`DataRAG`** (world lore, locations, menus, shared facts) inherited recursively from World Packs and queried autonomously via hybrid lexical/n-gram + optional dense embeddings.
 - **Micro Thinking Technology**

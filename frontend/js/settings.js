@@ -265,6 +265,14 @@ window.OrcaSettings = (() => {
           <label>現在のシチュエーション</label>
           <input id="char-scenario" type="text" value="${esc(c.current_scenario)}" />
         </div>
+        ${c.is_group ? "" : `<div class="form-field">
+          <label>記憶力（過去の会話の思い出し方）</label>
+          <select id="char-memory">
+            <option value="auto" ${!["normal", "perfect"].includes(c.memory_mode) ? "selected" : ""}>自動（人格の説明から判定）</option>
+            <option value="normal" ${c.memory_mode === "normal" ? "selected" : ""}>ふつう（自然にうろ覚え）</option>
+            <option value="perfect" ${c.memory_mode === "perfect" ? "selected" : ""}>完全記憶（日時や言葉まで正確）</option>
+          </select>
+        </div>`}
         <div class="form-field">
           <label>アイコン文字・背景色</label>
           <div style="display:flex;gap:6px;">
@@ -384,6 +392,7 @@ window.OrcaSettings = (() => {
         relationship_stage: document.getElementById("char-rel").value.trim(),
         current_mood: document.getElementById("char-mood").value.trim(),
         current_scenario: document.getElementById("char-scenario").value.trim(),
+        memory_mode: document.getElementById("char-memory")?.value,
         avatar_text: document.getElementById("char-avatar-text").value.trim(),
         avatar_color: document.getElementById("char-avatar-color").value,
         avatar_image: pendingAvatarImage,
@@ -464,6 +473,13 @@ window.OrcaSettings = (() => {
           <select id="rag-use-emb">
             <option value="false" ${!settings.rag_use_embeddings ? "selected" : ""}>OFF（高速なキーワード＋N-gram検索）</option>
             <option value="true" ${settings.rag_use_embeddings ? "selected" : ""}>ON（ベクトルハイブリッド検索）</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>過去の会話の長期記憶</label>
+          <select id="rag-memory">
+            <option value="true" ${settings.memory_recall_enabled !== false ? "selected" : ""}>ON（履歴の外の会話も思い出す）</option>
+            <option value="false" ${settings.memory_recall_enabled === false ? "selected" : ""}>OFF</option>
           </select>
         </div>
       </div>
@@ -549,6 +565,7 @@ window.OrcaSettings = (() => {
         rag_top_k: numValue("rag-topk"),
         rag_min_score: numValue("rag-minscore"),
         rag_use_embeddings: document.getElementById("rag-use-emb").value === "true",
+        memory_recall_enabled: document.getElementById("rag-memory").value === "true",
       });
     });
 

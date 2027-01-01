@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 import random
 from typing import Any, Callable, Optional
 
 from backend.attachments import detect_attachment_intent
 from backend.config import DEFAULT_TOPIC_SEEDS
+from backend.database import history_window_max
 from backend.llm_client import reserve_output_tokens
+from backend.long_memory import LongMemory, perfect_members, perfect_memory_rule
 from backend.rag import _cosine_counter, _normalize, extract_ngrams, retrieve_dual_rag
 from backend.schedule import ScheduleContext
 
@@ -172,6 +175,7 @@ _OPTIONAL_CONTEXT_PREFIXES = (
     "参照されたワールド・資料知識",
     "想起されたキャラクター記憶",
     "想起された記憶・設定",
+    "思い出した過去の会話",
     "直近で既に出た話題",
     "話題の広げ方",
 )
@@ -186,6 +190,7 @@ _BLOCK_HEADER_PREFIXES = (
     "想起されたキャラクター記憶",
     "参照されたワールド・資料知識",
     "想起された記憶・設定:",
+    "思い出した過去の会話",
     "参加中のグループチャットでの出来事",
     "直近の添付ファイル参照",
     "他キャラとのつながり",
@@ -249,6 +254,10 @@ def _compress_tail_context(
     return changed
 
 
+def _prompt_budget(n_ctx: int, max_tokens: int) -> int:
+    return max(512, int(n_ctx) - int(max_tokens) - 160)
+
+
 def fit_messages_to_context(
     messages: list[dict[str, str]],
     *,
@@ -260,7 +269,7 @@ def fit_messages_to_context(
 ) -> list[dict[str, str]]:
     """Trim history / optional context / excess few-shots only when exceeding n_ctx budget."""
     _ = is_group
-    prompt_budget = max(512, int(n_ctx) - int(max_tokens) - 160)
+    prompt_budget = _prompt_budget(n_ctx, max_tokens)
     if estimate_messages_tokens(messages, token_scale=token_scale) <= prompt_budget:
         return messages
 
@@ -722,8 +731,13 @@ async def build_chat_messages(
     social_events: Optional[list[dict[str, Any]]] = None,
     social_report_event: Optional[dict[str, Any]] = None,
     proactive_consult_seed: Optional[dict[str, Any]] = None,
+    memory: Optional[LongMemory] = None,
+    memory_log: Optional[list[dict[str, Any]]] = None,
 ) -> tuple[list[dict[str, str]], list[dict[str, Any]], Optional[str]]:
-    """Build OpenAI chat messages list, returning (messages, rag_hits, topic_seed)."""
+    """Build OpenAI chat messages list, returning (messages, rag_hits, topic_seed).
+
+    ``memory`` adds the long-term record and recall; what was recalled goes to ``memory_log``.
+    """
     user_name = (character.get("user_name") or "あなた").strip()
     char_name = character["name"]
     is_group = bool(character.get("is_group") and group_members)
@@ -898,6 +912,15 @@ async def build_chat_messages(
         "毎回同じ定番ネタに固定せず、キャラの日常・興味・時間帯・会話の流れからAI自身が新しい話題・感想・素朴な質問を自由に考えて広げること。"
     )
 
+    sliced = history[-history_window_max(settings) :]
+    eff_n_ctx = int(
+        getattr(llm_client, "detected_n_ctx", None)
+        or settings.get("llm_context_size", 4096)
+        or 4096
+    )
+    if not (settings.get("memory_recall_enabled", True) and sliced and sliced[0].get("id")):
+        memory = None
+
     system_prompt = "\n\n".join(sections)
     openai_messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
 
@@ -913,8 +936,6 @@ async def build_chat_messages(
             static_fewshot_msgs += 2
 
     # Conversation history with strict role alternation (merges consecutive user/assistant bubbles with '\n')
-    history_limit = max(4, int(settings.get("history_limit", 20)))
-    sliced = history[-history_limit:]
     merged_history: list[dict[str, str]] = []
     for msg in sliced:
         role = msg.get("role")
@@ -1247,35 +1268,68 @@ async def build_chat_messages(
         else:
             author_note += "（※相手への返信ではなく、自分から先に話しかける初回メッセージとして送ること）"
 
-    dynamic_suffix = (
-        "\n\n<context>\n"
-        + "\n".join(context_lines)
-        + "\n</context>\n<reminder>\n"
-        + author_note
-        + "\n</reminder>"
-    )
-    if len(openai_messages) > 1 and openai_messages[-1]["role"] == "user":
-        openai_messages[-1]["content"] += dynamic_suffix
-    elif len(openai_messages) > 1:
-        # Rare edge case: last role is assistant in passive mode
-        openai_messages[-1]["content"] += dynamic_suffix
-    else:
-        openai_messages.append({"role": "user", "content": dynamic_suffix.strip()})
+    def _dynamic_suffix() -> str:
+        return (
+            "\n\n<context>\n"
+            + "\n".join(context_lines)
+            + "\n</context>\n<reminder>\n"
+            + author_note
+            + "\n</reminder>"
+        )
 
-    eff_n_ctx = int(
-        getattr(llm_client, "detected_n_ctx", None)
-        or settings.get("llm_context_size", 4096)
-        or 4096
-    )
+    if len(openai_messages) == 1:
+        openai_messages.append({"role": "user", "content": ""})
+    tail = openai_messages[-1]
+    last_turn = tail["content"]
+    tail["content"] = (last_turn + _dynamic_suffix()).strip()
+
     eff_max_tokens = (
         max(int(settings.get("max_tokens", 256)), 512)
         if is_group
         else int(settings.get("max_tokens", 256))
     )
+    output_tokens = reserve_output_tokens(openai_messages, settings, eff_max_tokens)
+    if memory is not None:
+        # Memory gets the room that is left, so that it does not push out the recent talk. Only
+        # a matching recall may take a little more, in exchange for the oldest bubbles.
+        free = (
+            _prompt_budget(eff_n_ctx, output_tokens) - estimate_messages_tokens(openai_messages)
+        ) / 0.85
+        if free + sum(len(m["content"]) for m in merged_history) / 2 < 500:
+            memory = None  # too full: this would cost most of the recent talk
+    if memory is not None:
+        perfect_names = perfect_members(character, members_list)
+        if perfect_names:
+            rule = perfect_memory_rule(perfect_names, is_group)
+            openai_messages[0]["content"] += f"\n\n{rule}"
+            free -= len(rule)
+        # In steps of 200, so that a slightly longer turn does not change the cached prefix.
+        # 600: room for the recall block and the heading of the record.
+        record = await asyncio.to_thread(
+            memory.record, character, sliced, members_list, eff_n_ctx, int(free - 600) // 200 * 200
+        )
+        if record:
+            openai_messages[0]["content"] += f"\n\n{record}"
+            free -= len(record)
+        if not proactive_mode:
+            recall, recalled = await asyncio.to_thread(
+                memory.recall,
+                character,
+                sliced,
+                members_list,
+                group_memories or [],
+                eff_n_ctx,
+                max(300, int(free) - 200),  # 200: the heading of the block
+            )
+            if recall:
+                context_lines.append(recall)
+                tail["content"] = (last_turn + _dynamic_suffix()).strip()
+            if memory_log is not None:
+                memory_log.extend(recalled)
     openai_messages = fit_messages_to_context(
         openai_messages,
         n_ctx=eff_n_ctx,
-        max_tokens=reserve_output_tokens(openai_messages, settings, eff_max_tokens),
+        max_tokens=output_tokens,
         is_group=is_group,
         static_fewshot_msgs=static_fewshot_msgs,
     )
