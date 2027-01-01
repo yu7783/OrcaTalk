@@ -38,7 +38,7 @@ from backend.llm_client import (
     reserve_output_tokens,
 )
 from backend.long_memory import LongMemory, perfect_members
-from backend.memory_summary import SummaryJob, clean_note, plan_job
+from backend.memory_summary import INDEX_LAYER, SummaryJob, clean_note, plan_job
 from backend.prompt_builder import (
     build_attachment_messages,
     build_chat_messages,
@@ -1956,7 +1956,7 @@ class ChatEngine:
                 job.messages,
                 {
                     **settings,
-                    "max_tokens": 400,
+                    "max_tokens": 700 if job.layer == INDEX_LAYER else 400,
                     "temperature": 0.2,
                     "presence_penalty": 0.0,
                     "micro_thinking_max_budget": 100,
@@ -1970,7 +1970,8 @@ class ChatEngine:
     async def summarize_old_chats(self, settings: dict[str, Any], now: datetime) -> bool:
         """Condense one piece of an old chat while nobody is talking. Returns False if idle.
 
-        Only for characters who forget like people do. It gives way to the user at any time.
+        Characters with perfect memory get an index to their messages instead of a summary.
+        It gives way to the user at any time.
         """
         if not (
             settings.get("memory_recall_enabled", True)
@@ -1986,9 +1987,9 @@ class ChatEngine:
             members = (
                 self.db.get_group_members(int(character["id"])) if character.get("is_group") else []
             )
-            if perfect_members(character, members):
-                continue
-            job = plan_job(self.db, character, settings)
+            job = plan_job(
+                self.db, character, settings, perfect=bool(perfect_members(character, members))
+            )
             if job is not None:
                 break
         else:
@@ -2022,7 +2023,7 @@ class ChatEngine:
         )
         if saved:
             await self._log_debug(
-                "古い会話を記憶に要約", {"character_id": job.character_id, "layer": job.layer, "note": note}
+                "古い会話に索引を付けた" if job.layer == INDEX_LAYER else "古い会話を記憶に要約", {"character_id": job.character_id, "layer": job.layer, "note": note}
             )
         return True
 

@@ -1281,6 +1281,16 @@ class Database:
             )
         return True
 
+    def get_messages_by_ids(self, character_id: int, ids: list[int]) -> list[dict[str, Any]]:
+        marks = ",".join("?" * len(ids))
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM messages WHERE character_id = ? AND id IN ({marks}) ORDER BY id",
+                (character_id, *ids),
+            ).fetchall()
+            lookup = self._build_char_summary_lookup(conn)
+            return [self._row_to_message(r, lookup) for r in rows]
+
     def get_messages_around(self, character_id: int, message_id: int) -> list[dict[str, Any]]:
         """Return a message with the one before and the one after it, oldest first."""
         with self._lock, self._connect() as conn:

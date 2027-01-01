@@ -110,11 +110,55 @@ class LongMemoryTest(MemoryTestCase):
         self.fill(self.yuuka)
         self.fill(self.noa)
         _, tail, _ = self.ask(self.yuuka, "沖縄旅行の話したの覚えてる？")
-        self.assertIn("今回は見つからなかった", tail)
+        self.assertIn("確認結果", tail)
         self.assertIn("はっきり思い出せない", tail)
         _, tail, _ = self.ask(self.noa, "沖縄旅行の話したの覚えてる？")
-        self.assertIn("今回は見つからなかった", tail)
-        self.assertIn("「忘れた」とも言わずに", tail)
+        self.assertIn("確認結果", tail)
+        self.assertIn("「忘れた」とは言わず", tail)
+        self.say(self.yuuka, "<うーん……", day=100)
+        # A shared past can also be taken for granted without asking whether it is remembered...
+        self.assertIn("確認結果", self.ask(self.yuuka, "先月貸した本、どうだった？")[1])
+        self.say(self.yuuka, "<そうですね", day=100)
+        self.assertIn("確認結果", self.ask(self.yuuka, "僕の弟の名前わかる？")[1])
+        self.say(self.yuuka, "<ええと", day=100)
+        # ...but the character's own day is theirs to tell.
+        self.assertNotIn("確認結果", self.ask(self.yuuka, "昨日何してたの？")[1])
+
+    def test_general_words_find_what_was_told_in_particular_ones(self) -> None:
+        asked = {
+            "うちのペットの名前、覚えてる？": "猫を飼い始めたんだ、ミケにした",
+            "僕が食べられないもの、覚えてる？": "えびアレルギーだから気をつけてる",
+            "前に二人で出かけた場所、覚えてる？": "今度の土曜、一緒に水族館に行こう",
+        }
+        for room in (self.yuuka, self.noa):
+            for i, told in enumerate(asked.values()):
+                self.say(room, told, "<はい", day=i * 3)
+            self.fill(room)
+            for question, told in asked.items():
+                _, tail, _ = self.ask(room, question)
+                self.assertIn(told, tail)
+                self.assertNotIn("確認結果", tail)
+                self.say(room, "<ええ", day=100)
+
+    def test_memories_move_next_to_a_question_the_search_cannot_answer(self) -> None:
+        for room in (self.yuuka, self.noa):
+            self.say(room, "僕の誕生日は8月12日なんだ", "<覚えておきますね")
+            self.fill(room)
+            _, tail, _ = self.ask(room, "僕が生まれたのっていつか覚えてる？")
+            self.assertIn("僕の誕生日は8月12日なんだ", tail)
+            self.assertIn("確認結果", tail)
+
+    def test_similar_phrasing_is_not_taken_for_the_topic(self) -> None:
+        for room in (self.yuuka, self.noa):
+            self.say(room, "水族館に行ったときの写真、あとで送るね", "<楽しみにしています")
+            self.fill(room)
+            _, tail, _ = self.ask(room, "沖縄旅行に行ったときの話、覚えてる？")
+            self.assertIn("水族館", tail)
+            self.assertIn("確認結果", tail)
+            self.say(room, "<いつのお話ですか", day=100)
+            _, tail, _ = self.ask(room, "水族館に行ったときの話、覚えてる？")
+            self.assertIn("水族館に行ったときの写真", tail)
+            self.assertNotIn("確認結果", tail)
 
     def test_bubbles_from_another_day_are_not_quoted_as_one_exchange(self) -> None:
         self.say(self.yuuka, "会社をやめた", day=0)
@@ -297,10 +341,12 @@ class FadingMemoryTest(MemoryTestCase):
             self.say(room, "僕の誕生日は8月12日なんだ")
             for day in range(1, 5):
                 self.fill(room, day=day)
-        self.assertEqual(self.summarize(), 0)
-        self.assertEqual(self.llm.sources, [])
+        self.summarize()
+        # The LLM may index these rooms, but nothing it writes is ever shown as a memory.
+        self.assertEqual(set(self.layers(self.noa) + self.layers(group)), {0})
         system, _, _ = self.ask(self.noa, "おはよう")
         self.assertIn("2026-10-01(木) 20:00 「僕の誕生日は8月12日なんだ」", system)
+        self.assertNotIn("猫を飼っている", system)
 
         # Notes from before the character got its perfect memory are not used either.
         for day in range(5):
@@ -309,6 +355,26 @@ class FadingMemoryTest(MemoryTestCase):
         self.assertTrue(self.layers(self.yuuka))
         self.db.update_character(self.yuuka, {"memory_mode": "perfect"})
         self.assertNotIn("猫を飼っている", self.ask(self.yuuka, "おはよう")[0])
+
+    def test_index_words_lead_a_perfect_memory_to_the_original_words(self) -> None:
+        self.say(self.noa, "パクチーだけはどうしても無理", "<ふふ、覚えておきます")
+        self.fill(self.noa)
+        question = "苦手な食べ物って何だっけ？"
+        self.assertNotIn("パクチー", self.ask(self.noa, question)[1])
+        self.say(self.noa, "<ええと", day=100)
+
+        self.llm.answer = "索引:\n1: 食べ物 苦手 嫌い <野菜>\n999: 存在しない番号\nよく分からない行"
+        self.summarize()
+        self.assertIn("1: 先生「パクチーだけはどうしても無理」\nノア「ふふ", self.llm.sources[0])
+        _, tail, log = self.ask(self.noa, question)
+        self.assertIn("先生「パクチーだけはどうしても無理」", tail)
+        self.assertNotIn("確認結果", tail)
+        self.assertNotIn("野菜", tail)  # the search words themselves stay hidden
+        self.assertTrue(log)
+        self.assertIn("「パクチーだけはどうしても無理」", self.ask(self.noa, "おはよう")[0])
+
+        self.db.clear_messages(self.noa)
+        self.assertEqual(self.layers(self.noa), [])
 
     def test_facts_without_a_note_yet_are_quoted(self) -> None:
         for day in range(3):
@@ -390,6 +456,7 @@ class FadingMemoryTest(MemoryTestCase):
             "先生の誕生日は8月12日。猫が＜好き＞。",
         )
         self.assertEqual(clean_note("特になし", job), "")
+        self.assertEqual(clean_note("趣味などは書かれておらず、特になし。", job), "")
 
     def test_a_failing_model_leaves_the_chat_for_later(self) -> None:
         for day in range(3):

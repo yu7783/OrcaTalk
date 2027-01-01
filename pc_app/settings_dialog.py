@@ -581,7 +581,7 @@ class SettingsDialog(QDialog):
         self._rag_minscore.setSingleStep(0.01)
         self._rag_emb = QCheckBox("llama-server Embeddings併用（--embedding起動時）")
         self._memory_recall = QCheckBox("長期記憶: 履歴の外の古い会話も思い出す")
-        self._memory_summary = QCheckBox("会話が止まっている間に、古い会話をAIで要約する（完全記憶のキャラは除く）")
+        self._memory_summary = QCheckBox("会話が止まっている間に、古い会話をAIで要約する（完全記憶のキャラには、要約せず索引だけ付ける）")
         self._memory_recall.toggled.connect(self._memory_summary.setEnabled)
         self._share_group_mem = QCheckBox("グループチャットの内容を個人チャットにも引き継ぐ")
         self._attachments_enabled = QCheckBox("キャラからの添付ファイル送信（.md / .txt）を有効にする")
